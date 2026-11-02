@@ -1,0 +1,21 @@
+{
+  "name": "dsn-projeto-laboratorial",
+  "version": "1.0.0",
+  "description": "Projeto Laboratorial DSN - catalogo Gutenberg (Supabase + Hadoop)",
+  "scripts": {
+    "supabase": "supabase"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fefogaca/UBI_DSN-ProjetoLaboratorial.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/fefogaca/UBI_DSN-ProjetoLaboratorial/issues"
+  },
+  "homepage": "https://github.com/fefogaca/UBI_DSN-ProjetoLaboratorial#readme",
+  "private": true,
+  "devDependencies": {
+    "supabase": "^3.0.0"
+  }
+}

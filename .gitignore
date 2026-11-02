@@ -1,1 +1,13 @@
 .DS_Store
+
+# Dependências
+node_modules/
+
+# Segredos (chaves e passwords do Supabase nunca vão para o git)
+.env
+.env.*
+!.env.example
+
+# Estado local da CLI do Supabase
+supabase/.temp/
+supabase/.branches/

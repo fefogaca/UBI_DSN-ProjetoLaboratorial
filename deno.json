@@ -1,0 +1,11 @@
+{
+  "lint": {
+    "include": ["supabase/functions/", "tests/"],
+    "rules": { "exclude": ["no-import-prefix"] }
+  },
+  "fmt": { "lineWidth": 120 },
+  "tasks": {
+    "test": "deno test --allow-env --allow-net --allow-read tests/books_test.js",
+    "test:integration": "deno test --allow-net --allow-env --allow-run --allow-read tests/integration"
+  }
+}

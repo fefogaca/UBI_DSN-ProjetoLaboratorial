@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deno lint (Edge Functions e testes)
+        run: deno lint
+      - name: Sintaxe do middleware Node.js
+        run: node --check middleware/node/index.js && node --check middleware/node/hadoop.js
+      - name: Sintaxe Python (MapReduce)
+        run: python3 -m py_compile hadoop/*.py
+      - name: ShellCheck (scripts curl e Hadoop)
+        run: shellcheck -S warning hadoop/run_job.sh middleware/curl/*.sh
+
+  unit:
+    name: Testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: MapReduce (Python unittest)
+        run: python3 -m unittest discover -s tests -v
+      - name: Middleware (node --test)
+        run: node --test tests/middleware.test.mjs
+      - name: Edge Functions (deno test)
+        run: deno task test
+
+  integration:
+    name: Integração (Supabase local)
+    runs-on: ubuntu-latest
+    needs: [lint, unit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Iniciar Supabase (Postgres + migrações)
+        run: supabase start
+      - name: Servir Edge Functions
+        run: |
+          nohup supabase functions serve > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/functions/v1/catalogs || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
+      - name: Testes de integração (API + MapReduce simulado)
+        env:
+          API: http://127.0.0.1:54321/functions/v1
+        run: deno task test:integration
+      - name: Logs das funções
+        if: failure()
+        run: cat functions.log

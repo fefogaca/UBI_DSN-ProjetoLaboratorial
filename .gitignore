@@ -11,3 +11,6 @@ node_modules/
 # Estado local da CLI do Supabase
 supabase/.temp/
 supabase/.branches/
+
+# Python
+__pycache__/

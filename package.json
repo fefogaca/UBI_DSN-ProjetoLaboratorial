@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "description": "Projeto Laboratorial DSN - catalogo Gutenberg (Supabase + Hadoop)",
   "scripts": {
-    "supabase": "supabase"
+    "supabase": "supabase",
+    "db:push": "supabase db push",
+    "deploy": "supabase functions deploy catalogs && supabase functions deploy analysis",
+    "middleware": "node --env-file-if-exists=.env middleware/node/index.js serve",
+    "pipeline": "node --env-file-if-exists=.env middleware/node/index.js run"
   },
   "repository": {
     "type": "git",
@@ -14,8 +18,8 @@
     "url": "https://github.com/fefogaca/UBI_DSN-ProjetoLaboratorial/issues"
   },
   "homepage": "https://github.com/fefogaca/UBI_DSN-ProjetoLaboratorial#readme",
-  "private": true,
   "devDependencies": {
-    "supabase": "^3.0.0"
-  }
+    "supabase": "^3.2.0"
+  },
+  "private": true
 }

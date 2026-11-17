@@ -38,6 +38,9 @@ export class Hadoop {
         const tail = stderr.trim().split("\n").slice(-15).join("\n");
         reject(new Error(`Comando falhou (código ${code}): ${command}\n${tail}`));
       });
+      // Se o processo terminar antes de ler o stdin (ex.: SSH recusado), a escrita dá EPIPE;
+      // o erro real é reportado pelo código de saída no evento "close".
+      child.stdin.on("error", () => {});
       child.stdin.end(input ?? "");
     });
   }

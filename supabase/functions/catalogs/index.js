@@ -42,7 +42,7 @@ async function createCatalog(req) {
   const name = String(body.name ?? "").trim();
   if (!name) throw badRequest("Campo obrigatório em falta: name");
 
-  const books = Array.isArray(body.books) ? body.books.map((b) => normalizeBook(b)) : [];
+  const books = Array.isArray(body.books) ? dedupe(body.books.map((b) => normalizeBook(b))) : [];
   const { data, error } = await db()
     .from("catalogs")
     .insert({ name, description: body.description ?? null })
@@ -120,11 +120,21 @@ async function importCsv(req, cid) {
   return json({ catalog_id: cid, imported: total }, 201);
 }
 
+/** Lê um parâmetro inteiro da query string, validando o intervalo. */
+function intParam(params, name, fallback, min = -Infinity, max = Infinity) {
+  if (!params.has(name)) return fallback;
+  const value = Number(params.get(name));
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw badRequest(`Parâmetro ${name} inválido: ${params.get(name)}`);
+  }
+  return value;
+}
+
 async function listBooks(req, cid) {
   await getCatalog(cid);
   const params = new URL(req.url).searchParams;
-  const limit = Math.min(Number(params.get("limit") ?? 100) || 100, 1000);
-  const offset = Math.max(Number(params.get("offset") ?? 0) || 0, 0);
+  const limit = intParam(params, "limit", 100, 1, 1000);
+  const offset = intParam(params, "offset", 0, 0);
 
   let query = db()
     .from("books")
@@ -132,8 +142,13 @@ async function listBooks(req, cid) {
     .eq("catalog_id", cid)
     .order("id")
     .range(offset, offset + limit - 1);
-  if (params.has("year")) query = query.eq("year", Number(params.get("year")));
-  if (params.has("language")) query = query.eq("language", params.get("language").toLowerCase());
+  if (params.has("year")) query = query.eq("year", intParam(params, "year"));
+  if (params.has("language")) {
+    // Um livro pode ter várias línguas ("de; en"): procura a língua como elemento da lista
+    const lang = params.get("language").toLowerCase().replace(/[^\p{L}-]/gu, "");
+    if (!lang) throw badRequest("Parâmetro language inválido");
+    query = query.filter("language", "imatch", `(^|[;,|] *)${lang}( *[;,|]|$)`);
+  }
   if (params.has("title")) query = query.ilike("title", `%${params.get("title")}%`);
 
   const { data, error, count } = await query;

@@ -1,0 +1,318 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{array}
+
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+\renewcommand{\lstlistingname}{Listagem}
+
+\lstdefinelanguage{JavaScript}{
+  keywords={async, await, const, else, for, function, if, let, new, of, return, throw},
+  sensitive=true, comment=[l]{//}, morestring=[b]", morestring=[b]', morestring=[b]`,
+}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=tb,
+  breaklines=true,
+  showstringspaces=false,
+  captionpos=b,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape,
+  literate={ã}{{\~a}}1 {õ}{{\~o}}1 {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1
+           {ó}{{\'o}}1 {ú}{{\'u}}1 {â}{{\^a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1
+           {ç}{{\c{c}}}1 {à}{{\`a}}1,
+}
+
+\begin{document}
+
+\title{Catálogos Gutenberg na Nuvem: Serviços REST em Supabase com Análise MapReduce em Hadoop}
+
+% ASSUMPTION: números de aluno por preencher.
+\author{
+\IEEEauthorblockN{Felipe Fogaça}
+\IEEEauthorblockA{\textit{Departamento de Informática} \\
+\textit{Universidade da Beira Interior}\\
+Covilhã, Portugal \\
+N.º \underline{\hspace{1.4cm}}}
+\and
+\IEEEauthorblockN{João Maravilhoso Caiombo}
+\IEEEauthorblockA{\textit{Departamento de Informática} \\
+\textit{Universidade da Beira Interior}\\
+Covilhã, Portugal \\
+N.º \underline{\hspace{1.4cm}}}
+\and
+\IEEEauthorblockN{Tiago Pereira}
+\IEEEauthorblockA{\textit{Departamento de Informática} \\
+\textit{Universidade da Beira Interior}\\
+Covilhã, Portugal \\
+N.º \underline{\hspace{1.4cm}}}
+}
+
+\maketitle
+
+\begin{abstract}
+Este relatório descreve o desenvolvimento e a instalação, numa cloud pública, de serviços REST para gerir e analisar os catálogos do Projeto Gutenberg. A gestão foi construída com duas Edge Functions do Supabase escritas em JavaScript, sobre uma base de dados Postgres que guarda os resultados de análise como documentos JSON. O processamento usa o Hadoop 3.3.4 numa máquina virtual Ubuntu, onde funções de mapeamento e de redução em Python contam os livros por ano e por língua com o Hadoop Streaming. Um middleware, numa versão mínima com curl e noutra com Node.js, liga as duas camadas. Com o catálogo do enunciado (72\,087 entradas), o ciclo completo demorou cerca de um minuto, e as contagens guardadas coincidiram com um cálculo independente nas 42 chaves de ano e nas 68 de língua. Testes unitários, um teste de integração da API e um pipeline de integração contínua validam cada alteração.
+\end{abstract}
+
+\begin{IEEEkeywords}
+computação em nuvem, Supabase, Hadoop, MapReduce, serviços REST
+\end{IEEEkeywords}
+
+% ============================================================================
+\section{Introdução}
+
+O Projeto Gutenberg mantém uma biblioteca digital com dezenas de milhares de livros em domínio público \cite{gutenberg}. Cada obra é descrita por metadados simples (identificador, ano, título, língua e autores), mas o volume do catálogo torna pouco prático analisá-lo à mão. É um bom caso de estudo para a unidade curricular de Desenvolvimento de Software para a Nuvem da Universidade da Beira Interior (UBI): obriga a combinar serviços numa cloud pública \cite{marinescu2022} com uma framework de processamento distribuído.
+
+O trabalho tem três peças. A primeira é um conjunto de serviços Representational State Transfer (REST) que guarda e devolve os catálogos. A segunda é um servidor Hadoop que os processa com o modelo MapReduce \cite{dean2008}. A terceira é um middleware \cite{etzkorn2017} que leva os dados da cloud para o Hadoop e traz de volta os resultados.
+
+Entre o Firebase e o Supabase, escolhemos o Supabase \cite{supabase-docs}, cujas Edge Functions tinham sido apresentadas nas aulas práticas \cite{simoes-supabase101}. Como o Supabase não oferece uma base de dados NoSQL como a Firestore, guardámos cada resultado de análise como um documento JSON Binary (JSONB) no Postgres, o que se aproxima do modelo da Firestore. O Hadoop segue a instalação \emph{single node} do Módulo 3 da unidade curricular \cite{simoes-modulo3}, numa máquina virtual (VM) só acessível através de um servidor intermédio.
+
+As secções seguintes apresentam os requisitos (Secção~\ref{sec:requisitos}), a arquitetura (Secção~\ref{sec:arquitetura}), a implementação (Secção~\ref{sec:implementacao}), os testes (Secção~\ref{sec:testes}), a análise crítica (Secção~\ref{sec:analise}) e a conclusão (Secção~\ref{sec:conclusao}).
+
+% ============================================================================
+\section{Requisitos}
+\label{sec:requisitos}
+
+Os requisitos funcionais (RF) resultam das funcionalidades mínimas e extra do enunciado:
+
+\begin{itemize}
+  \item[RF1] Criar, consultar, atualizar e remover catálogos e as suas entradas (\texttt{id}, \texttt{year}, \texttt{title}, \texttt{language} e $n$ \texttt{authors}), com os métodos HTTP \texttt{POST}, \texttt{GET}, \texttt{PUT} e \texttt{DELETE}.
+  \item[RF2] Carregar o catálogo inicial a partir do ficheiro CSV \texttt{books.csv}.
+  \item[RF3] Receber por \texttt{POST} as contagens por ano produzidas pelo Hadoop e guardá-las.
+  \item[RF4] Responder a um \texttt{GET} com a quantidade de livros de um dado ano.
+  \item[RF5] Mapear cada linha do catálogo para pares chave-valor com o ano como chave, e reduzir somando por ano (por exemplo, \texttt{\{1980: 200\}}).
+  \item[RF6] Ligar as funções de cloud ao Hadoop através de um middleware com \texttt{curl}.
+  \item[RF7] (Extra) Contar os livros por língua e disponibilizar os serviços correspondentes.
+  \item[RF8] (Extra) Implementar o middleware como um backend Node.js.
+\end{itemize}
+
+Os não funcionais (RNF) derivam das condições de execução:
+
+\begin{itemize}
+  \item[RNF1] Validar os pedidos e responder com os códigos HTTP adequados (400, 404, 409) e uma mensagem em JSON.
+  \item[RNF2] Não expor a base de dados diretamente.
+  \item[RNF3] Exportar todas as entradas, acima do limite de 1\,000 linhas por pedido do Supabase.
+  \item[RNF4] Exportar cada entrada numa única linha, porque o Hadoop lê linha a linha.
+  \item[RNF5] Não guardar passwords nem chaves no repositório.
+  \item[RNF6] Fazer passar todas as alterações por testes automáticos.
+\end{itemize}
+
+% ============================================================================
+\section{Arquitetura}
+\label{sec:arquitetura}
+
+O sistema tem três camadas (Fig.~\ref{fig:arquitetura}). Na cloud correm os serviços e a base de dados. Numa rede privada corre o Hadoop. Entre as duas, o middleware transporta os catálogos num sentido e os resultados no outro, sem que o Supabase precise de saber que o Hadoop existe.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{figuras/arquitetura.pdf}
+\caption{Arquitetura do sistema. As Edge Functions \texttt{catalogs} e \texttt{analysis} correm no Supabase sobre Postgres; o middleware exporta o catálogo para o HDFS, lança os jobs MapReduce e devolve os resultados à função de análise.}
+\label{fig:arquitetura}
+\end{figure*}
+
+\subsection{Serviços na Cloud}
+
+A função \texttt{catalogs} implementa a gestão (Tabela~\ref{tab:rotas}): o CRUD de catálogos e entradas, a importação de um CSV e a exportação no mesmo formato, que é o ponto de entrada do middleware. A função \texttt{analysis} recebe e devolve os resultados por ano (\texttt{/analysis/:cid/years}) e por língua (\texttt{/analysis/:cid/languages}). O \texttt{POST} aceita um objeto JSON ou o texto que o Hadoop produz (\texttt{chave<TAB>valor} por linha). O \texttt{GET} devolve todas as contagens ou a de uma chave, por exemplo \texttt{GET /analysis/4/years/2004}.
+
+\begin{table}[t]
+\caption{Rotas da função de gestão dos catálogos}
+\label{tab:rotas}
+\centering
+\scriptsize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{3.8cm}@{}}
+\hline
+\textbf{Método e rota} & \textbf{Descrição} \\
+\hline
+\texttt{GET /catalogs} & Lista catálogos e nº de livros \\
+\texttt{POST /catalogs} & Cria um catálogo \\
+\texttt{GET /catalogs/:cid} & Catálogo; \texttt{?format=csv} exporta \\
+\texttt{PUT|DELETE /catalogs/:cid} & Atualiza ou remove \\
+\texttt{POST /catalogs/:cid/import} & Importa um CSV \\
+\texttt{GET /catalogs/:cid/books} & Lista com filtros e paginação \\
+\texttt{POST /catalogs/:cid/books} & Adiciona uma ou várias \\
+\texttt{GET|PUT|DELETE /catalogs/:cid/books/:id} & Entrada individual \\
+\hline
+\end{tabular}
+\end{table}
+
+O esquema tem três tabelas. \texttt{catalogs} guarda o nome e a descrição. \texttt{books} guarda as entradas, com chave primária \texttt{(catalog\_id, id)} e os autores numa lista JSONB. \texttt{analysis\_results} guarda um documento por catálogo e tipo de análise, com a coluna \texttt{data} do tipo JSONB (por exemplo, \texttt{\{"1980": 200\}}).
+
+\subsection{Hadoop e Middleware}
+
+O Hadoop 3.3.4 corre numa VM Ubuntu 24.04 (2 vCPU, 2 GB de RAM) com o Hadoop Distributed File System (HDFS) e o Yet Another Resource Negotiator (YARN). Os jobs usam o Hadoop Streaming \cite{hadoop-streaming}: o \emph{mapper} e o \emph{reducer} são \emph{scripts} Python que leem do \emph{standard input} e escrevem pares no \emph{standard output} \cite{kumar2018}. O middleware tem duas versões com o mesmo fluxo. A mínima é um conjunto de \emph{scripts} Bash com \texttt{curl} e corre na VM. A extra é um backend Node.js que expõe \texttt{POST /pipeline/:id} e corre na VM ou noutra máquina, executando então os comandos por SSH.
+
+\subsection{Decisões de Projeto}
+
+\textit{Documentos para os resultados.} Um resultado do Hadoop é sempre recebido e substituído por inteiro, e o pedido mais comum (o valor de um ano) resolve-se com uma leitura e o acesso a uma chave. Por isso guardámos um documento por análise em vez de uma linha por par ano--contagem.
+
+\textit{Duas funções.} Juntámos as operações em duas Edge Functions, uma por área, com encaminhamento pelo caminho do URL. Uma função por operação daria mais de quinze funções a publicar, todas com os mesmos utilitários.
+
+\textit{CSV como contrato.} Os mappers conhecem apenas o CSV \texttt{id,year,title,language,authors} exportado pela API. Não dependem da base de dados.
+
+\textit{JWT desligado.} As funções foram publicadas com \texttt{verify\_jwt = false}, para poderem ser chamadas diretamente com \texttt{curl}. Em compensação, as tabelas têm Row Level Security (RLS) ativa e sem políticas, pelo que só as funções, com a chave de serviço, acedem aos dados.
+
+% ============================================================================
+\section{Implementação}
+\label{sec:implementacao}
+
+\subsection{Edge Functions}
+
+As duas funções partilham três módulos: respostas JSON, cabeçalhos CORS e encaminhamento (\texttt{http.js}), erros HTTP (\texttt{errors.js}) e validação e conversão CSV (\texttt{books.js}). Os erros do Postgres passam a códigos HTTP; por exemplo, a violação de chave única \texttt{23505} passa a \texttt{409}.
+
+O \texttt{books.csv} usa as colunas \texttt{ID}, \texttt{YEAR}, \texttt{TITLE}, \texttt{LANGUAGE} e \texttt{AUTHORS}, com uma data completa no ano (\texttt{1971-12-01}). O importador ignora maiúsculas nos cabeçalhos, extrai o primeiro grupo de quatro dígitos do ano e separa os autores por ponto e vírgula, porque a vírgula aparece dentro de cada nome. Como 200 livros têm várias línguas (\texttt{de; en}), o filtro \texttt{?language=} procura o código como elemento dessa lista, com uma expressão regular.
+
+A exportação lê o catálogo em páginas de 1\,000 linhas, o limite do PostgREST, até receber uma página incompleta (RNF3). Cada campo passa pela função \texttt{csvField}, que troca as quebras de linha por espaços: no \texttt{books.csv}, 11\,587 títulos ocupam mais do que uma linha, e o Hadoop dividiria cada um em dois registos (RNF4).
+
+\subsection{Mapeamento e Redução}
+
+O mapper (\texttt{hadoop/mapper\_year.py}, Listagem~\ref{lst:mapper}) lê o catálogo linha a linha com o módulo \texttt{csv} do Python, porque um título pode ter vírgulas entre aspas. Em vez de emitir um par \texttt{(ano, 1)} por livro, acumula as contagens e emite um par por ano no fim. Esta técnica (\emph{in-mapper combining}) tem o efeito de um \emph{combiner} \cite{simoes-modulo3}: com o catálogo completo, cada mapper emite no máximo 42 pares. O mapper das línguas tem a mesma estrutura sobre a quarta coluna, e um livro com várias línguas conta em cada uma.
+
+\begin{lstlisting}[float=t, language=Python, caption={Ciclo principal do mapper por ano.}, label={lst:mapper}]
+counts = Counter()
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        fields = next(csv.reader([line]))
+    except (csv.Error, StopIteration):
+        continue
+    if len(fields) <= YEAR_COLUMN or fields[0].strip().lower() == "id":
+        continue  # cabeçalho ou linha incompleta
+    year = fields[YEAR_COLUMN].strip()
+    if year.lstrip("-").isdigit():
+        counts[int(year)] += 1
+for year, n in counts.items():
+    print(f"{year}\t{n}")
+\end{lstlisting}
+
+O Hadoop ordena os pares por chave antes do reducer, que só soma valores consecutivos e emite o total quando a chave muda. O mesmo reducer serve os dois jobs. A Fig.~\ref{fig:mapreduce} mostra o job por ano sobre um exemplo pequeno. O \emph{script} \texttt{run\_job.sh} envia o CSV para o HDFS e lança o Hadoop Streaming com a opção \texttt{-files}, que distribui os \emph{scripts} pelos nós. Como uma sessão SSH não interativa não carrega o \texttt{\textasciitilde/.bashrc}, o \emph{script} define \texttt{JAVA\_HOME} e \texttt{HADOOP\_HOME}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/fluxo-mapreduce.pdf}
+\caption{Job por ano sobre cinco entradas em dois splits. Cada mapper agrega as suas linhas, o shuffle junta os pares da mesma chave e o reducer soma-os; a entrada sem ano é ignorada.}
+\label{fig:mapreduce}
+\end{figure}
+
+\subsection{Middleware}
+
+O \texttt{middleware/curl/pipeline.sh} (Listagem~\ref{lst:pipeline}) exporta o catálogo, corre os dois jobs e envia cada resultado tal como sai do Hadoop. O \texttt{seed.sh} cria o catálogo e importa o \texttt{books.csv}, e o \texttt{crud.sh} demonstra os quatro métodos HTTP. O backend Node.js não tem dependências externas e recusa com \texttt{409} um segundo pedido para um catálogo em processamento. No modo remoto, envia os \emph{scripts} e o CSV pelo \emph{standard input} do SSH. A configuração vem de um \texttt{.env} não versionado (RNF5).
+
+\begin{lstlisting}[float=t, language=bash, caption={Ciclo do middleware mínimo com \texttt{curl}.}, label={lst:pipeline}]
+curl -sS -f "$API/catalogs/$CID?format=csv" -o "$CSV"
+for KIND in years languages; do
+  bash "$HADOOP_DIR/run_job.sh" "$KIND" "$CSV" "$CID" > "$RESULT"
+  curl -sS -f -X POST "$API/analysis/$CID/$KIND" \
+    -H "Content-Type: text/plain" --data-binary "@$RESULT"
+done
+\end{lstlisting}
+
+% ============================================================================
+\section{Testes e Validação}
+\label{sec:testes}
+
+Testámos em quatro níveis. Os testes unitários verificam os \emph{scripts} MapReduce (8 testes Python), a normalização e a conversão CSV das funções (7 testes Deno) e a execução de comandos do middleware (3 testes Node.js). Um teste de integração com 9 passos percorre toda a API contra um Supabase real e usa os mappers e o reducer verdadeiros para simular o Hadoop. Corremos o ciclo completo no Hadoop da VM, contra a produção. Por fim, comparámos os resultados com um cálculo independente.
+
+Os três primeiros níveis correm em integração contínua (CI) no GitHub Actions, em cada \emph{push} para os ramos \texttt{dev} e \texttt{main}. Por regra da equipa, o código só passa para a \texttt{main} por \emph{pull request}, depois de o lint, os testes unitários e a integração terem sucesso.
+
+\subsection{Casos Verificados}
+
+O teste de integração cria um catálogo temporário e apaga-o no fim, mesmo que algum passo falhe, e por isso pode correr contra a produção sem deixar dados. A Tabela~\ref{tab:casos} resume os casos. Todos passaram no Supabase local e em produção.
+
+\begin{table}[t]
+\caption{Casos verificados pelo teste de integração}
+\label{tab:casos}
+\centering
+\footnotesize
+\scriptsize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{4.7cm}@{}}
+\hline
+\textbf{Caso} & \textbf{Resultado} \\
+\hline
+Importar CSV de 5 entradas & \texttt{201}, \texttt{imported: 5} \\
+Filtrar por ano e por língua & 1871 $\rightarrow$ 2; \texttt{fr} $\rightarrow$ 2 (inclui \texttt{en; fr}) \\
+CRUD de uma entrada & \texttt{201}, \texttt{200}, \texttt{200}, \texttt{404} após remoção \\
+MapReduce sobre o CSV & \texttt{\{"1871":2, "1980":2\}} \\
+\texttt{GET} de um ano & 1980 $\rightarrow$ 2; 1500 $\rightarrow$ 0 \\
+\texttt{POST} com \texttt{?mode=merge} & 1980 passa de 2 para 3 \\
+\hline
+\texttt{POST} de \texttt{id} repetido & \texttt{409} \\
+Entrada sem \texttt{id} & \texttt{400} \\
+\texttt{limit=-1} ou \texttt{year=abc} & \texttt{400} \\
+Catálogo inexistente & \texttt{404} \\
+Resultado com chave inválida & \texttt{400} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Execução no Hadoop}
+
+A Tabela~\ref{tab:hadoop} mostra o ciclo completo com três catálogos: as 5 entradas do teste, um catálogo gerado com 2\,500 entradas e contagens conhecidas (criado quando o site do Gutenberg esteve em manutenção) e o \texttt{books.csv}. A duração quase não muda com o tamanho: cada job demora cerca de 25 segundos, sobretudo a arrancar os contentores do YARN. Com o \texttt{books.csv}, a inserção das 72\,087 linhas levou cerca de 11 segundos e a exportação 9,7 segundos.
+
+\begin{table}[t]
+\caption{Ciclo completo no Hadoop contra a produção}
+\label{tab:hadoop}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrrl@{}}
+\hline
+\textbf{Catálogo} & \textbf{Entradas} & \textbf{Anos} & \textbf{Línguas} & \textbf{Duração} \\
+\hline
+Teste & 5 & 2 & 3 & 48,8 s \\
+Gerado & 2\,500 & 151 & 5 & 47,4 s \\
+\texttt{books.csv} & 72\,087 & 42 & 68 & 61,2 s / 59,9 s \\
+\hline
+\multicolumn{5}{@{}l}{\scriptsize Último catálogo: middleware \texttt{curl} / Node.js.}
+\end{tabular}
+\end{table}
+
+Com o \texttt{books.csv}, o ano com mais livros foi 2004 (7\,118), e as línguas mais frequentes foram o inglês (58\,188), o francês (3\,679) e o finlandês (2\,715). O campo \texttt{YEAR} contém a data de publicação no Gutenberg e não a da obra original, por isso os anos vão de 1971 a 2023, e \texttt{GET /analysis/4/years/1980} devolve corretamente zero.
+
+\subsection{Verificação Independente}
+
+Calculámos as contagens esperadas com um \emph{script} Python à parte, que lê o \texttt{books.csv} original sem passar pela API, pela base de dados nem pelo Hadoop, e comparámo-las chave a chave com os documentos guardados. Os resultados coincidiram nos três catálogos. As 42 chaves de ano somam as 72\,087 entradas. As 68 de língua somam 72\,292, porque 200 livros têm duas ou três línguas e contam em cada uma.
+
+% ============================================================================
+\section{Análise Crítica}
+\label{sec:analise}
+
+\subsection{Problemas Encontrados}
+
+\textit{Erro EPIPE detetado pela CI.} Os testes do middleware passavam no macOS, mas um falhou no GitHub Actions, em Linux. Quando um comando termina antes de ler o \emph{standard input}, como um SSH recusado, a escrita no \emph{pipe} lançava um \texttt{EPIPE} não tratado que terminava o Node.js. Passámos a ignorá-lo e a reportar a falha pelo código de saída.
+
+\textit{Versão da migração.} A migração foi aplicada no Supabase com uma versão gerada no momento (\texttt{20261117120005}), diferente da do ficheiro local. Como a integração do Supabase com o GitHub aplica as migrações a cada \emph{merge} na \texttt{main}, a diferença podia fazer falhar o primeiro \emph{deploy}. Renomeámos o ficheiro antes do \emph{merge}, e o SQL é idempotente.
+
+\textit{Revisão independente do código.} Antes de fechar o projeto, uma revisão encontrou quatro problemas que os testes não apanhavam. O filtro por língua comparava o campo inteiro e deixava de fora os livros com várias línguas, que a análise contava. A criação de um catálogo com ids repetidos devolvia 500. Um \texttt{limit} negativo também dava 500. O \texttt{seed.sh} imprimia sucesso quando o catálogo já existia. Corrigimos os quatro e acrescentámos casos ao teste de integração.
+
+\textit{Riscos previstos.} Três situações foram tratadas antes de causarem falhas: as quebras de linha dos títulos, o limite de linhas por pedido e as variáveis de ambiente em SSH. Usámos o catálogo gerado de 2\,500 entradas para confirmar que a exportação lia todas as páginas.
+
+\subsection{Limitações}
+
+A limitação mais séria é a ausência de autenticação: com \texttt{verify\_jwt = false}, quem conheça o URL pode alterar ou apagar catálogos. A RLS protege a base de dados, mas não a API. Há também limites de escala: a importação recebe o CSV num só pedido, a exportação monta o catálogo em memória e o \texttt{POST /pipeline/:id} fica aberto cerca de um minuto. O Hadoop corre num único nó, por isso o paralelismo existe apenas no modelo. Por último, o campo \texttt{YEAR} não permite saber quantos livros foram escritos num ano, apenas quantos foram publicados no Gutenberg.
+
+% ============================================================================
+\section{Conclusão e Trabalho Futuro}
+\label{sec:conclusao}
+
+Cumprimos todos os requisitos funcionais, incluindo os dois extra. A API gere catálogos e entradas e carregou as 72\,087 entradas do \texttt{books.csv}. A função de análise devolve o número de livros de qualquer ano ou língua. Os mappers e o reducer correm no Hadoop Streaming, e o ciclo funciona com o middleware \texttt{curl} e com o Node.js, com resultados iguais a um cálculo independente. Fica por resolver a proteção das operações de escrita.
+
+A parte mais trabalhosa foi a fronteira entre a cloud e o Hadoop, e não cada camada. As duas falhas reais (o \texttt{EPIPE} e a versão da migração) só apareceram fora da máquina onde o código foi escrito, e a revisão independente encontrou o que os testes não cobriam. Num próximo projeto, poríamos a CI e o teste de ponta a ponta a funcionar logo no início.
+
+Como trabalho futuro, propomos: exigir um JWT nas operações de escrita, mantendo públicas as consultas; importar e exportar em \emph{streaming}, por blocos de linhas; tornar o \texttt{POST /pipeline/:id} assíncrono, com consulta do estado; e guardar o histórico das análises em vez de substituir o documento.
+
+\bibliographystyle{IEEEtran}
+\bibliography{bibliografia}
+
+\end{document}

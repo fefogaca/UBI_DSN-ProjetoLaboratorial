@@ -63,6 +63,18 @@ Deno.test("fluxo completo: catálogo -> CRUD -> MapReduce -> análise", async (t
       const r = await call("GET", `/catalogs/${cid}/books?year=1871`);
       assertEquals(r.status, 200);
       assertEquals(r.data.total, 2);
+      // O livro 5 tem "en; fr": tem de aparecer no filtro de cada uma das línguas
+      assertEquals((await call("GET", `/catalogs/${cid}/books?language=fr`)).data.total, 2);
+      assertEquals((await call("GET", `/catalogs/${cid}/books?language=en`)).data.total, 3);
+      assertEquals((await call("GET", `/catalogs/${cid}/books?limit=-1`)).status, 400);
+      assertEquals((await call("GET", `/catalogs/${cid}/books?year=abc`)).status, 400);
+    });
+
+    await t.step("criação de catálogo com entradas repetidas", async () => {
+      const books = [{ id: "a", title: "Um" }, { id: "a", title: "Um (corrigido)" }];
+      const r = await call("POST", "/catalogs", { name: `ci-dup-${Date.now()}`, books });
+      assertEquals([r.status, r.data.total_books], [201, 1]);
+      assertEquals((await call("DELETE", `/catalogs/${r.data.id}`)).status, 200);
     });
 
     await t.step("CRUD de uma entrada", async () => {

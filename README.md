@@ -180,5 +180,5 @@ O teste de integração cria um catálogo temporário, percorre todo o CRUD, exp
 
 ## Autores
 
-[Felipe Fogaça](https://github.com/fefogaca) · [João Maravilhoso Caiombo](https://github.com/joaomara007) · [Tiago Pereira](https://github.com/TiagoPereira001)  
+[Felipe Fogaça](https://github.com/fefogaca) · [João Maravilhoso Caiombo](https://github.com/joaomaravilhoso7) · [Tiago Pereira](https://github.com/TiagoPereira001)  
 UBI — Universidade da Beira Interior, Desenvolvimento de Software para a Nuvem 2026/2027

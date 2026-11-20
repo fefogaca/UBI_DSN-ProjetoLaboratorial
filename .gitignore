@@ -14,3 +14,29 @@ supabase/.branches/
 
 # Python
 __pycache__/
+
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+*.ist
+_minted-*/
+*.pyg
+Relatório/main.pdf
+*.bbl-SAVE-ERROR

@@ -1,0 +1,45 @@
+\chapter{Análise Crítica}
+\label{cap:analise}
+
+\section{Problemas Encontrados}
+\label{sec:problemas}
+
+\paragraph{Títulos com quebras de linha.}
+O Hadoop trata cada linha como um registo, mas no \texttt{books.csv} 11\,587 títulos ocupam várias linhas dentro de aspas (título e subtítulo, por exemplo). Se o \ac{CSV} fosse exportado sem tratamento, cada um destes livros seria partido em dois registos e o segundo seria descartado ou mal contado. Resolvemos o problema na exportação: as quebras de linha passam a espaços, e cada entrada ocupa sempre uma única linha (\ref{rnf:linha}).
+
+\paragraph{Limite de 1\,000 linhas por pedido.}
+O PostgREST devolve no máximo 1\,000 linhas por pedido. Uma exportação que ignorasse o limite funcionaria com catálogos pequenos e cortaria, sem nenhum erro, o \texttt{books.csv}. Implementámos a leitura paginada da Listagem~\ref{lst:fetch-all} e criámos o catálogo de 2\,500 entradas para confirmar que todas as páginas eram lidas.
+
+\paragraph{Variáveis de ambiente em SSH não interativo.}
+Num \emph{shell} não interativo, o \path{~/.bashrc} do Ubuntu termina logo no início, antes das linhas que a instalação do Hadoop acrescenta. Assim, um comando enviado por \ac{SSH} não encontraria o \texttt{hdfs} no \texttt{PATH}, ao contrário do que acontece num terminal aberto na \ac{VM}. Para evitar isso, o \texttt{run\_job.sh} define \texttt{JAVA\_HOME}, \texttt{HADOOP\_HOME} e o \texttt{PATH}, com os valores da instalação como omissão.
+
+\paragraph{Erro \texttt{EPIPE} detetado pela integração contínua.}
+Os testes do \emph{middleware} passavam no macOS, mas um deles falhou no GitHub Actions, em Linux. Quando um comando termina antes de ler o \emph{standard input}, como um \ac{SSH} recusado, a escrita no \emph{pipe} lança um erro \texttt{EPIPE} que ninguém tratava e que fazia o Node.js terminar. Passámos a ignorar esse erro no \emph{stream} e a reportar a falha pelo código de saída do processo. Sem o \ac{CI} a correr noutro sistema operativo, o erro só teria aparecido em produção, na primeira vez que a ligação à \ac{VM} falhasse.
+
+\paragraph{Versão da migração diferente da registada no Supabase.}
+A migração foi aplicada no projeto remoto com uma versão gerada no momento (\texttt{20261117120005}), diferente da do ficheiro local. Como ligámos a integração do Supabase com o GitHub, que aplica as migrações a cada \emph{merge} no ramo \texttt{main}, essa diferença podia fazer falhar o primeiro \emph{deploy}. Antes do \emph{merge}, renomeámos o ficheiro para a versão remota. Escrevemos também o \ac{SQL} de forma idempotente (\texttt{if not exists}, \texttt{create or replace}), para que uma segunda aplicação não tivesse efeito.
+
+\paragraph{Problemas encontrados na revisão do código.}
+Antes de fechar o projeto, pedimos uma revisão independente de todo o código e do relatório. A revisão encontrou quatro problemas que os testes não apanhavam. O filtro \texttt{?language=de} comparava o campo inteiro e deixava de fora os livros com várias línguas, que a análise contava. A criação de um catálogo com entradas não eliminava identificadores repetidos e devolvia um erro 500. Um \texttt{limit} negativo também dava 500, em vez de 400. O \texttt{seed.sh} imprimia sucesso mesmo quando o catálogo já existia. Corrigimos os quatro e acrescentámos casos ao teste de integração para cada um.
+
+\paragraph{Acesso ao servidor Hadoop.}
+A \ac{VM} está numa rede interna e só é acessível através de um servidor intermédio, ou diretamente quando a rede privada virtual (WireGuard) da infraestrutura está ativa. Por isso, o \emph{middleware} Node.js aceita um destino \ac{SSH} configurável e pode também correr na própria \ac{VM}, sem \ac{SSH}. Os testes completos foram feitos neste último modo.
+
+\paragraph{Catálogo indisponível durante o desenvolvimento.}
+O site do Projeto Gutenberg esteve em manutenção numa parte do desenvolvimento, e o \texttt{books.csv} não estava acessível. Para não ficarmos parados, gerámos o catálogo de 2\,500 entradas. Como as contagens desse catálogo eram conhecidas à partida, acabou por ser um teste mais rigoroso do que o próprio \texttt{books.csv}.
+
+\section{Decisões que se Revelaram Acertadas}
+\label{sec:acertadas}
+
+Aceitar no \texttt{POST} de resultados o texto que o Hadoop produz simplificou muito o \emph{middleware} mínimo. O \texttt{pipeline.sh} envia o ficheiro de saída tal como está, sem converter para \ac{JSON} na linha de comandos.
+
+O teste de integração usa os mesmos \emph{scripts} Python que correm no Hadoop, e não versões simplificadas. Por isso, qualquer alteração ao formato da exportação ou aos \emph{mappers} que partisse o contrato entre as duas camadas fazia falhar o \ac{CI} antes de chegar à \ac{VM}.
+
+\section{Limitações Conhecidas}
+\label{sec:limitacoes}
+
+A limitação mais séria é a ausência de autenticação. Com \texttt{verify\_jwt = false}, qualquer pessoa que conheça o \ac{URL} pode criar, alterar ou apagar catálogos. A \ac{RLS} protege a base de dados de acessos diretos, mas não protege a \ac{API}. Para uso real, as operações de escrita teriam de exigir um \ac{JWT} ou, pelo menos, uma chave partilhada com o \emph{middleware}.
+
+Há também limites de escala. A importação recebe o \ac{CSV} inteiro num só pedido e a exportação monta o catálogo completo em memória. Com 72\,087 entradas (8\,MB), a importação demorou cerca de 11 segundos e a exportação 9,7 segundos, mas um catálogo muito maior pode ultrapassar os limites de tempo e de memória das \emph{Edge Functions}. O pedido \texttt{POST /pipeline/:id} do \emph{middleware} Node.js fica aberto durante todo o ciclo, cerca de um minuto. Por último, o Hadoop corre num único nó, por isso o paralelismo do MapReduce existe apenas no modelo: na \ac{VM}, os \emph{splits} são processados na mesma máquina.
+
+Quanto aos dados, o campo \texttt{YEAR} do \texttt{books.csv} contém a data de publicação no Projeto Gutenberg e não o ano da obra original. A análise conta corretamente o que lá está, mas a pergunta \enquote{quantos livros foram escritos em 1980} não tem resposta com estes dados.

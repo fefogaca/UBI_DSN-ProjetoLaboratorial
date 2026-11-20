@@ -1,0 +1,236 @@
+% main.tex — Relatório do Projeto Laboratorial de DSN
+% Compilar com: latexmk -pdf main.tex (pdflatex + biber)
+
+\documentclass[11pt, a4paper]{report}
+
+% --- Codificação e idioma ---------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{lmodern}
+\addto\captionsportuguese{\renewcommand{\appendixname}{Anexo}}
+
+% --- Geometria da página ----------------------------------------------------
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.8cm, right=2.8cm,
+            headheight=23pt]{geometry}
+
+% --- Tipografia e espaçamento ----------------------------------------------
+\usepackage{microtype}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{parskip}                 % parágrafos com espaço em vez de indent
+\usepackage{indentfirst}             % primeira linha de cada parágrafo indentada
+\widowpenalty=10000                  % proibir linhas órfãs (fim de página)
+\clubpenalty=10000                   % proibir linhas viúvas (início de página)
+\raggedbottom
+\emergencystretch=2em                % evita "overfull hbox" em frases longas
+
+% --- Cores institucionais ---------------------------------------------------
+\usepackage{xcolor}
+% Paleta MONOCROMÁTICA: corpo e títulos sempre em preto/cinza.
+% A cor institucional da UBI (azul #0C2440) usa-se apenas em elementos
+% NÃO textuais — hiperligações, linhas decorativas da capa, palavras-chave
+% em código (que beneficiam de coloração sintáctica).
+\definecolor{ubiblue}{HTML}{0C2440}     % azul institucional UBI
+\definecolor{accent}{HTML}{3A3A3A}      % cinza-escuro (acentos secundários)
+\definecolor{textMuted}{HTML}{5C6B5C}   % cinza médio (cabeçalhos/rodapés)
+\definecolor{boxbg}{HTML}{F5F4F2}       % bege muito claro (fundo de código)
+\definecolor{border}{HTML}{D8D6D2}      % cinza pálido (limites)
+
+% --- Gráficos, tabelas, listas ---------------------------------------------
+\usepackage{graphicx}
+\usepackage{grffile}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{needspace}
+\usepackage{amssymb,amsmath}
+\usepackage{enumitem}
+\setlist[itemize]{topsep=2pt, itemsep=2pt, parsep=0pt}
+\setlist[enumerate]{topsep=2pt, itemsep=2pt, parsep=0pt}
+
+% --- Listings (código fonte) -----------------------------------------------
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{boxbg},
+  frame=single,
+  rulecolor=\color{border},
+  framesep=4pt,
+  numbers=left,
+  numberstyle=\tiny\color{textMuted},
+  numbersep=8pt,
+  breaklines=true,
+  showstringspaces=false,
+  captionpos=b,
+  keywordstyle=\color{ubiblue}\bfseries,
+  commentstyle=\color{textMuted}\itshape,
+  stringstyle=\color{ubiblue!70!black},
+  literate={ã}{{\~a}}1 {Ã}{{\~A}}1 {õ}{{\~o}}1 {Õ}{{\~O}}1
+           {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+           {â}{{\^a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1
+           {ç}{{\c{c}}}1 {Ç}{{\c{C}}}1
+           {à}{{\`a}}1 {À}{{\`A}}1
+}
+\renewcommand{\lstlistingname}{Listagem}
+\renewcommand{\lstlistlistingname}{Lista de Listagens}
+\lstdefinelanguage{JavaScript}{
+  keywords={async, await, break, case, catch, class, const, continue, default,
+    delete, else, export, extends, false, finally, for, from, function, if,
+    import, in, instanceof, let, new, null, of, return, switch, this, throw,
+    true, try, typeof, undefined, var, while},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+  morestring=[b]',
+  morestring=[b]`,
+}
+
+% --- Caixas destacadas -----------------------------------------------------
+\usepackage[most]{tcolorbox}
+\newtcolorbox{nota}[1][]{
+  colback=boxbg, colframe=accent, boxrule=0.6pt,
+  arc=2pt, left=10pt, right=10pt, top=6pt, bottom=6pt, #1
+}
+
+% --- Hyperlinks (carrega `url`, que dá-nos \path{}) -----------------------
+\usepackage[hidelinks, colorlinks=true, linkcolor=ubiblue,
+            urlcolor=ubiblue, citecolor=ubiblue]{hyperref}
+\usepackage{url}
+
+% Aspas portuguesas («texto») via \enquote{texto}. Apanha o estilo
+% automaticamente a partir do babel (portuguese). Resolve também o aviso
+% do biblatex sobre csquotes em falta.
+\usepackage[autostyle=true]{csquotes}
+
+% --- Inclusão tolerante de imagens -----------------------------------------
+% \safegraphics[opções]{caminho}{descrição}
+%   Se o ficheiro existir, comporta-se como \includegraphics. Caso contrário,
+%   desenha um rectângulo com a descrição. Garante que o PDF compila mesmo
+%   quando ainda faltam imagens.
+\newcommand{\safegraphics}[3][width=0.8\textwidth]{%
+  \IfFileExists{#2}{\includegraphics[#1]{#2}}%
+  {\fbox{\parbox{0.85\textwidth}{\centering\itshape\small
+    Imagem em falta: \path{#2}\\[2pt]\normalfont #3}}}%
+}
+
+% --- Cabeçalhos e rodapés --------------------------------------------------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{textMuted}\nouppercase{\leftmark}}
+\fancyhead[R]{\small\color{textMuted}\projetonome}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{border}%
+  \leaders\hrule height \headrulewidth\hfill}}
+
+% --- Estilos de título -----------------------------------------------------
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\Huge\bfseries\color{black}}
+  {\fontsize{60}{60}\selectfont\color{accent}\thechapter}
+  {0pt}
+  {\titlerule[0.6pt]\vspace{6pt}\Huge}
+\titleformat{\section}
+  {\normalfont\sffamily\Large\bfseries\color{black}}
+  {\thesection}{1em}{}
+\titleformat{\subsection}
+  {\normalfont\sffamily\large\bfseries}
+  {\thesubsection}{1em}{}
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\normalsize\bfseries}
+  {\thesubsubsection}{1em}{}
+\titlespacing*{\chapter}{0pt}{-30pt}{30pt}
+
+% --- Bibliografia (biblatex + biber) ---------------------------------------
+\usepackage[backend=biber, style=numeric, sorting=none]{biblatex}
+\addbibresource{bibliografia.bib}
+
+% --- Acrónimos -------------------------------------------------------------
+\usepackage{acronym}
+\acrodef{UBI}{Universidade da Beira Interior}
+\acrodef{API}{\textit{Application Programming Interface}}
+\acrodef{REST}{\textit{Representational State Transfer}}
+\acrodef{HTTP}{\textit{Hypertext Transfer Protocol}}
+\acrodef{CRUD}{\textit{Create, Read, Update, Delete}}
+\acrodef{CSV}{\textit{Comma-Separated Values}}
+\acrodef{JSON}{\textit{JavaScript Object Notation}}
+\acrodef{JSONB}{\textit{JSON Binary}}
+\acrodef{SQL}{\textit{Structured Query Language}}
+\acrodef{NoSQL}{\textit{Not only SQL}}
+\acrodef{HDFS}{\textit{Hadoop Distributed File System}}
+\acrodef{YARN}{\textit{Yet Another Resource Negotiator}}
+\acrodef{RLS}{\textit{Row Level Security}}
+\acrodef{JWT}{\textit{JSON Web Token}}
+\acrodef{CORS}{\textit{Cross-Origin Resource Sharing}}
+\acrodef{SSH}{\textit{Secure Shell}}
+\acrodef{VM}{Máquina Virtual}
+\acrodef{CLI}{\textit{Command-Line Interface}}
+\acrodef{CI}{Integração Contínua}
+\acrodef{URL}{\textit{Uniform Resource Locator}}
+
+% --- Identidade do trabalho ------------------------------------------------
+\input{config/identidade.tex}
+
+% --- Metadados do PDF -----------------------------------------------------
+% Quando alguém abre o ficheiro num leitor (Acrobat, Preview, browsers),
+% estes campos é o que aparece nas "Propriedades do documento". Vale a
+% pena: o professor vê o título correcto em vez de "main.pdf".
+\hypersetup{
+  pdftitle  = {\projetonome},
+  pdfauthor = {\autorespdf},
+  pdfsubject= {\unidadecurricular\ -- \relatoriotipo\ -- \anoletivo},
+  pdfkeywords = {UBI, \unidadecurricular, \projetonome},
+}
+
+% ============================================================================
+\begin{document}
+
+
+% --- Capa ------------------------------------------------------------------
+\input{config/capa.tex}
+
+% --- Páginas iniciais ------------------------------------------------------
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\input{config/resumo.tex}
+
+\tableofcontents
+\clearpage
+
+\listoffigures
+\listoftables
+\clearpage
+
+% --- Corpo principal -------------------------------------------------------
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\include{capitulos/01-introducao}
+\include{capitulos/02-requisitos}
+\include{capitulos/03-arquitetura}
+\include{capitulos/04-implementacao}
+\include{capitulos/05-testes}
+\include{capitulos/06-analise-critica}
+\include{capitulos/07-conclusao}
+
+% --- Bibliografia ----------------------------------------------------------
+\printbibliography[heading=bibintoc, title={Referências Bibliográficas}]
+
+% --- Lista de Acrónimos ----------------------------------------------------
+\include{capitulos/acronimos}
+
+% --- Anexos ----------------------------------------------------------------
+\appendix
+\include{capitulos/anexos}
+
+\end{document}

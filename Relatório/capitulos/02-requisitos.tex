@@ -1,0 +1,52 @@
+\chapter{Requisitos}
+\label{cap:requisitos}
+
+Os requisitos funcionais resultam das funcionalidades mínimas e extra do enunciado. Os não funcionais derivámo-los das condições em que o sistema tem de correr: serviços expostos na Internet, um servidor Hadoop numa rede privada e dados que circulam entre os dois.
+
+\section{Requisitos Funcionais}
+\label{sec:rfunc}
+
+\begin{enumerate}[label=\textbf{RF-\arabic*}, leftmargin=*, widest=10]
+  \item \label{rf:crud-catalogos} Criar, consultar, atualizar e remover catálogos.
+  \item \label{rf:crud-entradas} Criar, consultar, atualizar e remover entradas de um catálogo, cada uma com os campos \texttt{id}, \texttt{year}, \texttt{title}, \texttt{language} e \texttt{authors} ($n$ autores).
+  \item \label{rf:carga} Carregar um catálogo inicial a partir de um ficheiro \ac{CSV}.
+  \item \label{rf:post-ano} Receber por \texttt{POST} as contagens por ano produzidas pelo Hadoop e guardá-las na base de dados.
+  \item \label{rf:get-ano} Responder a um \texttt{GET} com a quantidade de livros de um dado ano.
+  \item \label{rf:map} Mapear cada linha do catálogo para pares chave-valor com o ano como chave.
+  \item \label{rf:reduce} Reduzir os pares, agrupando por ano e somando as contagens (por exemplo, \texttt{\{1980: 200\}}).
+  \item \label{rf:middleware} Ligar as funções de \emph{cloud} ao Hadoop através de um \emph{middleware} baseado em \texttt{curl}.
+  \item \label{rf:lingua} (Extra) Contar os livros por língua (por exemplo, \texttt{\{"en": 200\}}) e disponibilizar os serviços de \texttt{POST} e \texttt{GET} correspondentes.
+  \item \label{rf:node} (Extra) Implementar o \emph{middleware} como um \emph{backend} Node.js.
+\end{enumerate}
+
+\section{Requisitos Não Funcionais}
+\label{sec:rnf}
+
+\begin{enumerate}[label=\textbf{RNF-\arabic*}, leftmargin=*]
+  \item \label{rnf:validacao} Os serviços validam os dados recebidos e respondem com códigos \ac{HTTP} adequados (400, 404, 409) e uma mensagem de erro em \ac{JSON}.
+  \item \label{rnf:acesso} A base de dados não fica exposta diretamente: só as funções do servidor lhe acedem.
+  \item \label{rnf:volume} A exportação de um catálogo devolve todas as entradas, mesmo acima do limite de 1\,000 linhas por pedido do Supabase.
+  \item \label{rnf:linha} Cada entrada exportada ocupa exatamente uma linha, porque o Hadoop lê os ficheiros linha a linha.
+  \item \label{rnf:segredos} Nenhuma \emph{password} ou chave fica guardada no código ou no repositório.
+  \item \label{rnf:testes} Todas as alterações passam por testes automáticos antes de chegarem ao ramo principal.
+\end{enumerate}
+
+% ASSUMPTION: priorização derivada da divisão mínimas/extra do enunciado, não de uma sessão MoSCoW da equipa.
+\section{Priorização}
+\label{sec:prioridades}
+
+\begin{table}[H]
+  \centering
+  \caption{Priorização dos requisitos segundo o método MoSCoW. Os requisitos mínimos do enunciado são obrigatórios e os extra ficam na categoria seguinte.}
+  \label{tab:moscow}
+  \begin{tabular}{>{\bfseries}l p{10cm}}
+    \toprule
+    Categoria & Requisitos \\
+    \midrule
+    Must have    & RF-1 a RF-8, RNF-1, RNF-2, RNF-4 \\
+    Should have  & RF-9, RF-10, RNF-3, RNF-5 \\
+    Could have   & RNF-6 \\
+    Won't have   & Autenticação de utilizadores finais; interface gráfica \\
+    \bottomrule
+  \end{tabular}
+\end{table}

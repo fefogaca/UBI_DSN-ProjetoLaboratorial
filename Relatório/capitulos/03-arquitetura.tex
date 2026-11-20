@@ -1,0 +1,100 @@
+\chapter{Arquitetura}
+\label{cap:arquitetura}
+
+O sistema divide-se em três camadas. Na \emph{cloud} correm os serviços \ac{REST} e a base de dados. Numa rede privada corre o Hadoop, que faz o processamento pesado. Entre as duas, o \emph{middleware} transporta os catálogos num sentido e os resultados no outro, sem que o Supabase precise de saber que o Hadoop existe.
+
+\section{Visão Geral}
+\label{sec:visao-geral}
+
+A Figura~\ref{fig:arquitetura} mostra os componentes e as trocas de dados. Os clientes (\texttt{curl} ou outro cliente \ac{HTTP}) falam apenas com as duas \emph{Edge Functions}. O \emph{middleware} usa os mesmos serviços: pede o catálogo em formato \ac{CSV}, entrega-o ao Hadoop e devolve as contagens por \texttt{POST}.
+
+\begin{figure}[H]
+  \centering
+  \safegraphics[width=0.95\textwidth]{Anexos/arquitetura.pdf}
+    {Diagrama da arquitetura do sistema.}
+  \caption{Arquitetura do sistema: as Edge Functions \texttt{catalogs} e \texttt{analysis} correm no Supabase sobre Postgres; o \emph{middleware} exporta o catálogo para o \acs{HDFS}, lança os jobs MapReduce e devolve os resultados à função de análise.}
+  \label{fig:arquitetura}
+\end{figure}
+
+\section{Componentes}
+\label{sec:componentes}
+
+\subsection{Serviço de Gestão dos Catálogos}
+\label{sec:comp-catalogs}
+
+A função \texttt{catalogs} implementa o \ac{CRUD} de catálogos e de entradas (\ref{rf:crud-catalogos}, \ref{rf:crud-entradas}). Aceita também a importação de um ficheiro \ac{CSV} (\ref{rf:carga}) e exporta um catálogo no mesmo formato, que é o ponto de entrada do \emph{middleware}. As rotas estão resumidas na Tabela~\ref{tab:rotas-catalogs}.
+
+\begin{table}[H]
+  \centering
+  \caption{Rotas da função \texttt{catalogs}. O parâmetro \texttt{:cid} identifica o catálogo e \texttt{:id} a entrada dentro dele.}
+  \label{tab:rotas-catalogs}
+  \small
+  \begin{tabularx}{\textwidth}{llX}
+    \toprule
+    \textbf{Método} & \textbf{Rota} & \textbf{Descrição} \\
+    \midrule
+    \texttt{GET}    & \texttt{/catalogs}                 & Lista os catálogos, com o número de livros de cada um \\
+    \texttt{POST}   & \texttt{/catalogs}                 & Cria um catálogo, opcionalmente já com entradas \\
+    \texttt{GET}    & \texttt{/catalogs/:cid}            & Devolve o catálogo; com \texttt{?format=csv} exporta as entradas \\
+    \texttt{PUT}    & \texttt{/catalogs/:cid}            & Atualiza o nome ou a descrição \\
+    \texttt{DELETE} & \texttt{/catalogs/:cid}            & Remove o catálogo e, em cascata, as entradas e os resultados \\
+    \texttt{POST}   & \texttt{/catalogs/:cid/import}     & Importa um ficheiro \ac{CSV} \\
+    \texttt{GET}    & \texttt{/catalogs/:cid/books}      & Lista entradas, com filtros por ano, língua e título e paginação \\
+    \texttt{POST}   & \texttt{/catalogs/:cid/books}      & Adiciona uma entrada ou uma lista de entradas \\
+    \texttt{GET}    & \texttt{/catalogs/:cid/books/:id}  & Devolve uma entrada \\
+    \texttt{PUT}    & \texttt{/catalogs/:cid/books/:id}  & Atualiza parcialmente uma entrada \\
+    \texttt{DELETE} & \texttt{/catalogs/:cid/books/:id}  & Remove uma entrada \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Serviço de Análise dos Catálogos}
+\label{sec:comp-analysis}
+
+A função \texttt{analysis} recebe e disponibiliza os resultados do Hadoop (\ref{rf:post-ano}, \ref{rf:get-ano}, \ref{rf:lingua}). Cada tipo de análise (\texttt{years} ou \texttt{languages}) tem um \texttt{POST} que guarda as contagens e um \texttt{GET} que devolve todas as contagens ou apenas a de uma chave, por exemplo \texttt{GET /analysis/1/years/1980}. O \texttt{POST} aceita tanto um objeto \ac{JSON} como o texto produzido pelo Hadoop (\texttt{chave<TAB>valor} por linha). Assim, a versão \texttt{curl} do \emph{middleware} pode enviar o ficheiro de saída tal como está.
+
+\subsection{Base de Dados}
+\label{sec:comp-bd}
+
+O esquema tem três tabelas. A tabela \texttt{catalogs} guarda o nome e a descrição de cada catálogo. A tabela \texttt{books} guarda as entradas, com chave primária composta \texttt{(catalog\_id, id)}, para o mesmo identificador do Gutenberg poder existir em catálogos diferentes. A tabela \texttt{analysis\_results} guarda um documento por catálogo e tipo de análise: a coluna \texttt{data}, do tipo \ac{JSONB}, contém o objeto completo (por exemplo, \texttt{\{"1980": 200, "1981": 153\}}). Os autores também ficam em \ac{JSONB}, como lista, porque cada livro tem $n$ autores e nunca os consultamos isoladamente.
+
+\subsection{Servidor Hadoop}
+\label{sec:comp-hadoop}
+
+O Hadoop 3.3.4 corre numa \ac{VM} Ubuntu configurada como \emph{cluster} de um só nó, com NameNode, DataNode, SecondaryNameNode, ResourceManager e NodeManager. Os jobs são lançados com o Hadoop Streaming \cite{hadoop-streaming}, que permite escrever o \emph{mapper} e o \emph{reducer} em Python: o Hadoop entrega cada linha da entrada ao \emph{mapper} pelo \emph{standard input} e lê os pares chave-valor do \emph{standard output} \cite{kumar2018}.
+
+\subsection{Middleware}
+\label{sec:comp-middleware}
+
+O \emph{middleware} existe em duas versões com o mesmo fluxo. A versão mínima (\ref{rf:middleware}) é um conjunto de \emph{scripts} Bash que usam apenas \texttt{curl} e os comandos do Hadoop, e corre na própria \ac{VM}. A versão extra (\ref{rf:node}) é um \emph{backend} Node.js que expõe \texttt{POST /pipeline/:id}. Pode correr na mesma máquina do Hadoop ou noutra, caso em que executa os comandos por \ac{SSH}.
+
+\section{Decisões de Projeto}
+\label{sec:decisoes}
+
+\paragraph{Supabase em vez de Firebase.}
+As duas plataformas cumpriam o enunciado. Escolhemos o Supabase \cite{supabase-docs} porque as aulas práticas já o tinham usado e porque o Postgres permite verificar a integridade dos dados (chaves estrangeiras, \emph{checks}) e guardar documentos \ac{JSON} na mesma base.
+
+\paragraph{Documentos JSONB para os resultados.}
+Podíamos ter guardado cada par ano--contagem numa linha própria. Preferimos um documento por análise, como se faria na Firestore. Um resultado do Hadoop é sempre recebido e substituído por inteiro, e o pedido mais comum (o valor de um ano) resolve-se com uma leitura e um acesso a uma chave do objeto.
+
+\paragraph{Duas funções em vez de uma por operação.}
+Juntámos as operações em duas \emph{Edge Functions}, uma por área (gestão e análise), com um encaminhamento simples feito pelo caminho do \ac{URL}. Uma função por operação daria mais de quinze funções para publicar e manter, todas a partilhar os mesmos utilitários.
+
+\paragraph{Exportação em CSV como contrato com o Hadoop.}
+O \emph{middleware} pede o catálogo já em \ac{CSV}, com as colunas \texttt{id,year,title,language,authors}. Os \emph{mappers} conhecem apenas este formato e não dependem da base de dados nem da \ac{API}.
+
+\paragraph{Verificação de JWT desligada.}
+As funções foram publicadas com \texttt{verify\_jwt = false}, para poderem ser chamadas diretamente com \texttt{curl}, como pede o enunciado. Para compensar, ativámos \ac{RLS} em todas as tabelas sem nenhuma política, o que impede o acesso direto à base de dados com a chave pública. Só as funções, com a chave de serviço, leem e escrevem dados (\ref{rnf:acesso}). A Secção~\ref{sec:limitacoes} discute o que isto deixa em aberto.
+
+\section{Fluxos Principais}
+\label{sec:fluxos}
+
+O fluxo completo tem três fases. Na gestão, um cliente cria um catálogo e importa o \ac{CSV} inicial com dois pedidos \texttt{POST}. No processamento, o \emph{middleware} exporta o catálogo, copia-o para o \ac{HDFS} e corre dois jobs MapReduce, um por ano e outro por língua. A Figura~\ref{fig:fluxo-mapreduce} mostra o job por ano sobre um exemplo pequeno. Na análise, o \emph{middleware} envia cada resultado para a função \texttt{analysis}, onde fica disponível para consulta.
+
+\begin{figure}[H]
+  \centering
+  \safegraphics[width=\textwidth]{Anexos/fluxo-mapreduce.pdf}
+    {Fluxo MapReduce do job por ano.}
+  \caption{Job MapReduce por ano sobre cinco entradas divididas em dois \emph{splits}. Cada \emph{mapper} agrega localmente as suas linhas, o \emph{shuffle} junta os pares da mesma chave e o \emph{reducer} soma-os. A entrada sem ano é ignorada.}
+  \label{fig:fluxo-mapreduce}
+\end{figure}

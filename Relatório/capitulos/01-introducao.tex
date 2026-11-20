@@ -1,0 +1,38 @@
+\chapter{Introdução}
+\label{cap:introducao}
+\acresetall
+
+\section{Enquadramento}
+\label{sec:enquadramento}
+
+O Projeto Gutenberg mantém uma biblioteca digital com dezenas de milhares de livros em domínio público \cite{gutenberg}. Cada obra é descrita por metadados simples (identificador, ano, título, língua e autores), mas o volume do catálogo torna pouco prático analisá-lo à mão ou numa única consulta. É um bom caso de estudo para a unidade curricular de Desenvolvimento de Software para a Nuvem da \ac{UBI}: obriga a combinar serviços instalados numa \emph{cloud} pública \cite{marinescu2022} com uma \emph{framework} de processamento distribuído.
+
+O trabalho pedia três peças que comunicam entre si. A primeira é um conjunto de serviços web que guarda e devolve os catálogos. A segunda é um servidor Hadoop que processa esses catálogos com o modelo MapReduce \cite{dean2008}. A terceira é uma camada intermédia (\emph{middleware}) \cite{etzkorn2017} que leva os dados da \emph{cloud} para o Hadoop e traz de volta os resultados.
+
+\section{Objetivos}
+\label{sec:objetivos}
+
+A partir do enunciado, fixámos os seguintes objetivos:
+
+\begin{enumerate}
+  \item Disponibilizar serviços \ac{REST} para receber, adicionar, atualizar e remover catálogos e respetivas entradas, através dos métodos \ac{HTTP} \texttt{POST}, \texttt{GET}, \texttt{PUT} e \texttt{DELETE}.
+  \item Carregar um catálogo inicial a partir de um ficheiro \ac{CSV} (\texttt{books.csv}).
+  \item Disponibilizar duas funções de análise: uma que recebe por \texttt{POST} os resultados do Hadoop e os guarda na base de dados, e outra que devolve por \texttt{GET} o número de livros emitidos num ano.
+  \item Pôr a funcionar um servidor Hadoop e escrever, em Python, o \emph{mapper} que extrai o ano de cada entrada e o \emph{reducer} que conta as entradas por ano.
+  \item Implementar o \emph{middleware} entre as funções de \emph{cloud} e o Hadoop, na versão mínima com comandos \texttt{curl}.
+  \item Como funcionalidades extra, acrescentar a contagem de livros por língua, com os respetivos serviços, e um \emph{middleware} em Node.js.
+\end{enumerate}
+
+\section{Contexto e Restrições}
+\label{sec:contexto}
+
+O enunciado deixava escolher entre o Firebase e o Supabase. Optámos pelo Supabase, cujas \emph{Edge Functions} tinham sido apresentadas nas aulas práticas \cite{simoes-supabase101}. O Supabase não oferece uma base de dados \ac{NoSQL} como a Firestore, mas o enunciado aceita uma alternativa semelhante. Usámos colunas \ac{JSONB} do Postgres para guardar cada resultado de análise como um documento, o que se aproxima do modelo de documentos da Firestore.
+
+Do lado do Hadoop, seguimos a instalação \emph{single node} descrita no Módulo 3 da unidade curricular \cite{simoes-modulo3}: Hadoop 3.3.4 numa \ac{VM} com Ubuntu, com o \ac{HDFS} e o \ac{YARN} ativos. O nosso servidor só é acessível através de um servidor intermédio (\emph{jump host}), o que pesou nas decisões sobre o \emph{middleware}.
+
+Durante parte do desenvolvimento, o site do Projeto Gutenberg esteve em manutenção e o \texttt{books.csv} do enunciado não estava acessível. Os primeiros testes de volume usaram por isso um catálogo gerado, com contagens conhecidas à partida. Os resultados finais do Capítulo~\ref{cap:testes} usam o \texttt{books.csv}, com 72\,087 entradas.
+
+\section{Estrutura do Documento}
+\label{sec:estrutura}
+
+O Capítulo~\ref{cap:requisitos} identifica os requisitos funcionais e não funcionais. O Capítulo~\ref{cap:arquitetura} apresenta a arquitetura e as decisões de projeto. O Capítulo~\ref{cap:implementacao} detalha a implementação de cada componente, com excertos do código. O Capítulo~\ref{cap:testes} descreve a estratégia de testes e os resultados. O Capítulo~\ref{cap:analise} discute os problemas encontrados e as limitações. O Capítulo~\ref{cap:conclusao} fecha o relatório com o balanço e o trabalho futuro.

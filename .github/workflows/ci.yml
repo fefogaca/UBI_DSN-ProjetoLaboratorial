@@ -64,7 +64,7 @@ jobs:
           deno-version: v2.x
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.2.0
       - name: Iniciar Supabase (Postgres + migrações)
         run: supabase start
       - name: Servir Edge Functions
@@ -82,4 +82,4 @@ jobs:
         run: deno task test:integration
       - name: Logs das funções
         if: failure()
-        run: cat functions.log
+        run: cat functions.log 2>/dev/null || echo "Sem logs das funções (o passo falhou antes de as servir)."

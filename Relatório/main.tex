@@ -222,7 +222,7 @@ done
 \section{Testes e Validação}
 \label{sec:testes}
 
-Testámos em quatro níveis. Os testes unitários verificam os \emph{scripts} MapReduce (8 testes Python), a normalização e a conversão CSV das funções (7 testes Deno) e a execução de comandos do middleware (3 testes Node.js). Um teste de integração com 9 passos percorre toda a API contra um Supabase real e usa os mappers e o reducer verdadeiros para simular o Hadoop. Corremos o ciclo completo no Hadoop da VM, contra a produção. Por fim, comparámos os resultados com um cálculo independente.
+Testámos em quatro níveis, e o Apêndice~\ref{ap:evidencias} reúne o output real de cada funcionalidade. Os testes unitários verificam os \emph{scripts} MapReduce (8 testes Python), a normalização e a conversão CSV das funções (7 testes Deno) e a execução de comandos do middleware (3 testes Node.js). Um teste de integração com 9 passos percorre toda a API contra um Supabase real e usa os mappers e o reducer verdadeiros para simular o Hadoop. Corremos o ciclo completo no Hadoop da VM, contra a produção. Por fim, comparámos os resultados com um cálculo independente.
 
 Os três primeiros níveis correm em integração contínua (CI) no GitHub Actions, em cada \emph{push} para os ramos \texttt{dev} e \texttt{main}. Por regra da equipa, o código só passa para a \texttt{main} por \emph{pull request}, depois de o lint, os testes unitários e a integração terem sucesso.
 
@@ -310,6 +310,107 @@ Cumprimos todos os requisitos funcionais, incluindo os dois extra. A API gere ca
 A parte mais trabalhosa foi a fronteira entre a cloud e o Hadoop, e não cada camada. As duas falhas reais (o \texttt{EPIPE} e a versão da migração) só apareceram fora da máquina onde o código foi escrito, e a revisão independente encontrou o que os testes não cobriam. Num próximo projeto, poríamos a CI e o teste de ponta a ponta a funcionar logo no início.
 
 Como trabalho futuro, propomos: exigir um JWT nas operações de escrita, mantendo públicas as consultas; importar e exportar em \emph{streaming}, por blocos de linhas; tornar o \texttt{POST /pipeline/:id} assíncrono, com consulta do estado; e guardar o histórico das análises em vez de substituir o documento.
+
+\appendices
+\section{Evidências de Execução}
+\label{ap:evidencias}
+
+As listagens seguintes reproduzem o output real das execuções contra o Supabase em produção e o Hadoop da VM, de 17 e 20 de novembro de 2026. Os comandos usam \texttt{\$API} para o URL base das funções.
+
+\textit{Gestão dos catálogos.} A Listagem~\ref{lst:ev-crud} mostra o ciclo \texttt{POST}, \texttt{PUT}, \texttt{GET} e \texttt{DELETE} sobre um catálogo temporário, apagado no fim. A Listagem~\ref{lst:ev-seed} mostra a carga do \texttt{books.csv} com o \texttt{seed.sh}.
+
+\begin{lstlisting}[caption={Gestão de um catálogo e de uma entrada (RF1).}, label={lst:ev-crud}]
+$ curl -X POST $API/catalogs -d '{"name": "Demonstração"}'
+{"id": 7, "name": "Demonstração", "total_books": 0}
+
+$ curl -X POST $API/catalogs/7/books -d '{"id": "164", "year": 1870, ...}'
+{"id": "164", "year": 1870, "title": "Twenty Thousand Leagues Under the Sea", "language": "en", "authors": ["Verne, Jules"]}
+
+$ curl -X PUT $API/catalogs/7/books/164 -d '{"year": 1869}'
+{"id": "164", "year": 1869, "title": "Twenty Thousand Leagues Under the Sea"}
+
+$ curl $API/catalogs/7/books/164
+{"id": "164", "year": 1869, "language": "en", "authors": ["Verne, Jules"]}
+
+$ curl -X DELETE $API/catalogs/7/books/164
+{"deleted": true, "catalog_id": 7, "id": "164"}
+
+$ curl $API/catalogs/7/books/164
+{"error": "Livro não encontrado"}   (HTTP 404)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Carga do catálogo inicial com o \texttt{seed.sh} (RF2).}, label={lst:ev-seed}]
+$ bash middleware/curl/seed.sh data/books.csv "Projeto Gutenberg"
+>> POST $API/catalogs
+{"id": 4, "name": "Projeto Gutenberg", "total_books": 0, ...}
+>> POST $API/catalogs/4/import  (data/books.csv)
+{"catalog_id": 4, "imported": 72087}
+Catálogo criado com id=4
+\end{lstlisting}
+
+\textit{Processamento no Hadoop.} A Listagem~\ref{lst:ev-job} mostra os contadores do job por ano sobre o catálogo completo. Os 72\,088 registos de entrada (as entradas mais o cabeçalho) deram apenas 59 pares à saída dos dois mappers, por efeito da agregação local, e o reducer produziu as 42 chaves de ano. As Listagens~\ref{lst:ev-hdfs} e~\ref{lst:ev-lang} mostram os resultados gravados no HDFS.
+
+\begin{lstlisting}[caption={Contadores do job MapReduce por ano no Hadoop 3.3.4 (RF5).}, label={lst:ev-job}]
+$ bash hadoop/run_job.sh years /tmp/dsn_catalog_4.csv 4
+Running job: job_1795200164974_0005
+Job job_1795200164974_0005 completed successfully
+Launched map tasks=2
+Launched reduce tasks=1
+Map input records=72088
+Map output records=59
+Reduce input records=59
+Reduce output records=42
+Output directory: /user/hadoop/dsn/catalog-4/output-years
+\end{lstlisting}
+
+\begin{lstlisting}[float=tb, caption={Resultado do job por ano no HDFS (excerto) (RF5).}, label={lst:ev-hdfs}]
+$ hdfs dfs -ls /user/hadoop/dsn/catalog-4/output-years
+0 /user/hadoop/dsn/catalog-4/output-years/_SUCCESS
+376 /user/hadoop/dsn/catalog-4/output-years/part-00000
+$ hdfs dfs -cat .../output-years/part-00000
+1971	1
+1972	1
+1973	2
+1975	1
+...
+2001	332
+2002	388
+2003	1481
+2004	7118
+2005	5099
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Línguas mais frequentes no resultado do job por língua (RF7).}, label={lst:ev-lang}]
+$ hdfs dfs -cat .../output-languages/part-00000 | sort -k2 -nr | head -5
+en	58188
+fr	3679
+fi	2715
+de	2180
+nl	994
+\end{lstlisting}
+
+\textit{Middleware e análise.} A Listagem~\ref{lst:ev-mw} mostra o registo do serviço Node.js durante um ciclo completo, e a Listagem~\ref{lst:ev-api} mostra as respostas da função de análise depois desse ciclo.
+
+\begin{lstlisting}[caption={Registo do middleware Node.js (serviço \texttt{dsn-middleware}) num ciclo completo (RF6, RF8).}, label={lst:ev-mw}]
+$ journalctl -u dsn-middleware -o cat
+2026-11-20T18:49:56.252Z [4] a obter o catálogo em CSV
+2026-11-20T18:50:05.886Z [4] 72087 entradas
+2026-11-20T18:50:05.886Z [4] Hadoop: years
+2026-11-20T18:50:31.864Z [4] 42 chaves; a enviar para /analysis/4/years
+2026-11-20T18:50:33.520Z [4] Hadoop: languages
+2026-11-20T18:50:57.714Z [4] 68 chaves; a enviar para /analysis/4/languages
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Respostas da função de análise em produção (RF3, RF4, RF7).}, label={lst:ev-api}]
+$ curl $API/analysis/4/years/2004
+{"catalog_id": 4, "year": "2004", "count": 7118, "updated_at": "2026-11-20T18:50:33.366+00:00"}
+
+$ curl $API/analysis/4/languages/pt
+{"catalog_id": 4, "language": "pt", "count": 639, "updated_at": "2026-11-20T18:50:58.183+00:00"}
+
+$ curl $API/analysis/4/years
+{"catalog_id": 4, "kind": "years", "data": {"1971": 1, "1972": 1, "1973": 2, ..., "2022": 2615, "2023": 2492}, "meta": {"keys": 42, "mode": "replace", "source": "hadoop-node-middleware", "total_books": 72087}}
+\end{lstlisting}
 
 \bibliographystyle{IEEEtran}
 \bibliography{bibliografia}

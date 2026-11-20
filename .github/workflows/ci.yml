@@ -64,7 +64,7 @@ jobs:
           deno-version: v2.x
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.2.0
       - name: Iniciar Supabase (Postgres + migrações)
         run: supabase start
       - name: Servir Edge Functions

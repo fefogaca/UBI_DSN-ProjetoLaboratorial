@@ -176,9 +176,9 @@ A exportação lê o catálogo em páginas de 1\,000 linhas, o limite do PostgRE
 
 \subsection{Mapeamento e Redução}
 
-O mapper (Listagem~\ref{lst:mapper}) lê o catálogo linha a linha com o módulo \texttt{csv} do Python, porque um título pode ter vírgulas entre aspas. Em vez de emitir um par \texttt{(ano, 1)} por livro, acumula as contagens e emite um par por ano no fim. Esta técnica (\emph{in-mapper combining}) tem o efeito de um \emph{combiner} \cite{simoes-modulo3}: com o catálogo completo, cada mapper emite no máximo 42 pares. O mapper das línguas tem a mesma estrutura sobre a quarta coluna, e um livro com várias línguas conta em cada uma.
+O mapper (\texttt{hadoop/mapper\_year.py}, Listagem~\ref{lst:mapper}) lê o catálogo linha a linha com o módulo \texttt{csv} do Python, porque um título pode ter vírgulas entre aspas. Em vez de emitir um par \texttt{(ano, 1)} por livro, acumula as contagens e emite um par por ano no fim. Esta técnica (\emph{in-mapper combining}) tem o efeito de um \emph{combiner} \cite{simoes-modulo3}: com o catálogo completo, cada mapper emite no máximo 42 pares. O mapper das línguas tem a mesma estrutura sobre a quarta coluna, e um livro com várias línguas conta em cada uma.
 
-\begin{lstlisting}[language=Python, caption={Ciclo principal do mapper por ano (\texttt{hadoop/mapper\_year.py}).}, label={lst:mapper}]
+\begin{lstlisting}[float=t, language=Python, caption={Ciclo principal do mapper por ano.}, label={lst:mapper}]
 counts = Counter()
 for line in sys.stdin:
     line = line.strip()
@@ -208,9 +208,9 @@ O Hadoop ordena os pares por chave antes do reducer, que só soma valores consec
 
 \subsection{Middleware}
 
-O \texttt{pipeline.sh} (Listagem~\ref{lst:pipeline}) exporta o catálogo, corre os dois jobs e envia cada resultado tal como sai do Hadoop. O \texttt{seed.sh} cria o catálogo e importa o \texttt{books.csv}, e o \texttt{crud.sh} demonstra os quatro métodos HTTP. O backend Node.js não tem dependências externas e recusa com \texttt{409} um segundo pedido para um catálogo em processamento. No modo remoto, envia os \emph{scripts} e o CSV pelo \emph{standard input} do SSH. A configuração vem de um \texttt{.env} não versionado (RNF5).
+O \texttt{middleware/curl/pipeline.sh} (Listagem~\ref{lst:pipeline}) exporta o catálogo, corre os dois jobs e envia cada resultado tal como sai do Hadoop. O \texttt{seed.sh} cria o catálogo e importa o \texttt{books.csv}, e o \texttt{crud.sh} demonstra os quatro métodos HTTP. O backend Node.js não tem dependências externas e recusa com \texttt{409} um segundo pedido para um catálogo em processamento. No modo remoto, envia os \emph{scripts} e o CSV pelo \emph{standard input} do SSH. A configuração vem de um \texttt{.env} não versionado (RNF5).
 
-\begin{lstlisting}[language=bash, caption={Ciclo do middleware mínimo (\texttt{middleware/curl/pipeline.sh}).}, label={lst:pipeline}]
+\begin{lstlisting}[float=t, language=bash, caption={Ciclo do middleware mínimo com \texttt{curl}.}, label={lst:pipeline}]
 curl -sS -f "$API/catalogs/$CID?format=csv" -o "$CSV"
 for KIND in years languages; do
   bash "$HADOOP_DIR/run_job.sh" "$KIND" "$CSV" "$CID" > "$RESULT"

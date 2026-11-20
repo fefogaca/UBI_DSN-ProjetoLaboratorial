@@ -1,0 +1,13 @@
+\chapter*{Resumo}
+\addcontentsline{toc}{chapter}{Resumo}
+
+\noindent
+Este relatório descreve o desenvolvimento e a instalação, numa \emph{cloud} pública, de um conjunto de serviços \ac{REST} para gerir e analisar os catálogos do Projeto Gutenberg. A gestão dos catálogos foi construída com duas \emph{Edge Functions} do Supabase escritas em JavaScript (\texttt{catalogs} e \texttt{analysis}), apoiadas numa base de dados Postgres em que os resultados de análise ficam guardados como documentos \ac{JSON}. O processamento recorre à \emph{framework} Hadoop 3.3.4, instalada numa máquina virtual Ubuntu em modo \emph{single node}, onde funções de mapeamento e de redução em Python contam os livros emitidos por ano e por língua através do Hadoop Streaming. A ligação entre a \emph{cloud} e o Hadoop é feita por um \emph{middleware} em duas versões: uma mínima, só com comandos \texttt{curl}, e outra com um \emph{backend} Node.js.
+
+Validámos o sistema com testes unitários em Python, Node.js e Deno, com um teste de integração que percorre toda a \ac{API} e com execuções reais no Hadoop. Com o catálogo do enunciado (72\,087 entradas), o ciclo completo demorou cerca de um minuto, e as contagens guardadas na \emph{cloud} coincidiram com um cálculo independente nas 42 chaves de ano e nas 68 chaves de língua. Um \emph{pipeline} de integração contínua no GitHub Actions corre todos os testes antes de cada integração no ramo principal.
+
+\vspace{0.6cm}
+\noindent\textbf{Palavras-chave:}
+computação em nuvem, Supabase, Hadoop, MapReduce, serviços REST, Projeto Gutenberg.
+
+\clearpage

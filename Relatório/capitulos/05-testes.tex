@@ -1,0 +1,141 @@
+\chapter{Testes e Validação}
+\label{cap:testes}
+
+\section{Estratégia}
+\label{sec:estrategia-testes}
+
+Testámos em quatro níveis. Os testes unitários verificam cada peça isoladamente: os \emph{scripts} MapReduce em Python, a normalização e a conversão \ac{CSV} das funções (em Deno) e a execução de comandos do \emph{middleware} (em Node.js). Um teste de integração percorre toda a \ac{API} contra um Supabase real e usa os \emph{mappers} e o \emph{reducer} verdadeiros para simular o Hadoop. Corremos ainda o ciclo completo no Hadoop da \ac{VM}, contra o Supabase em produção, primeiro com um catálogo gerado e depois com o \texttt{books.csv} do enunciado. Por fim, comparámos os resultados com um cálculo independente.
+
+Os três primeiros níveis correm automaticamente em \ac{CI}, no GitHub Actions (\ref{rnf:testes}). Cada \emph{push} para os ramos \texttt{dev} e \texttt{main} lança o \emph{workflow} da Tabela~\ref{tab:ci}, e, por regra da equipa, o código só passa da \texttt{dev} para a \texttt{main} por \emph{pull request}, depois de os três \emph{jobs} terminarem com sucesso.
+
+\begin{table}[H]
+  \centering
+  \caption{Jobs do \emph{workflow} de integração contínua e duração medida na execução que levou o código para o ramo \texttt{main}.}
+  \label{tab:ci}
+  \small
+  \begin{tabularx}{\textwidth}{lXr}
+    \toprule
+    \textbf{Job} & \textbf{Verificações} & \textbf{Duração} \\
+    \midrule
+    Lint & \texttt{deno lint}, sintaxe Node.js e Python, ShellCheck dos \emph{scripts} Bash & 9\,s \\
+    Testes unitários & 8 testes Python (\texttt{unittest}), 3 testes Node.js (\texttt{node -{}-test}), 7 testes Deno & 18\,s \\
+    Integração & Supabase local em Docker, migração, funções servidas e teste da \ac{API} & 2\,min 35\,s \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Casos Positivos}
+\label{sec:positivos}
+
+A Tabela~\ref{tab:positivos} lista os casos positivos do teste de integração (\path{tests/integration/api_test.js}). O teste cria um catálogo temporário, executa os passos por ordem e apaga o catálogo no fim, mesmo que algum passo falhe. Por isso pode correr contra a produção sem deixar dados. Corremo-lo contra o Supabase local (no \ac{CI}) e contra a produção, onde demorou 11 segundos.
+
+\begin{table}[H]
+  \centering
+  \caption{Casos positivos verificados pelo teste de integração, todos com sucesso no Supabase local e em produção.}
+  \label{tab:positivos}
+  \small
+  \begin{tabularx}{\textwidth}{lXl}
+    \toprule
+    \textbf{Caso} & \textbf{Resultado esperado} & \textbf{OK} \\
+    \midrule
+    Criar catálogo & \texttt{201} com o identificador do catálogo & $\checkmark$ \\[2pt]
+    Importar \ac{CSV} de 5 entradas & \texttt{201} e \texttt{imported: 5} & $\checkmark$ \\[2pt]
+    Filtrar por ano 1871 & \texttt{total: 2} & $\checkmark$ \\[2pt]
+    Filtrar por língua com um livro \texttt{en; fr} & \texttt{fr} $\rightarrow$ 2; \texttt{en} $\rightarrow$ 3 & $\checkmark$ \\[2pt]
+    Criar catálogo com o mesmo \texttt{id} duas vezes & \texttt{201} e \texttt{total\_books: 1} & $\checkmark$ \\[2pt]
+    \texttt{POST}, \texttt{PUT}, \texttt{GET}, \texttt{DELETE} de uma entrada & \texttt{201}, ano alterado para 1869, título correto, \texttt{200} & $\checkmark$ \\[2pt]
+    Atualizar descrição do catálogo & \texttt{200} com a nova descrição & $\checkmark$ \\[2pt]
+    MapReduce por ano sobre o \ac{CSV} exportado & \texttt{\{"1871": 2, "1980": 2\}} guardado & $\checkmark$ \\[2pt]
+    MapReduce por língua & \texttt{\{"en": 3, "fr": 2, "unknown": 1\}} guardado & $\checkmark$ \\[2pt]
+    \texttt{GET} de um ano e de uma língua & 1980 $\rightarrow$ 2; 1500 $\rightarrow$ 0; \texttt{fr} $\rightarrow$ 2 & $\checkmark$ \\[2pt]
+    \texttt{POST} com \texttt{?mode=merge} & 1980 passa de 2 para 3; 2000 acrescentado com 4 & $\checkmark$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Casos Negativos}
+\label{sec:negativos}
+
+Os erros fazem parte do contrato da \ac{API}: um cliente tem de conseguir distinguir um pedido mal formado de um recurso inexistente (\ref{rnf:validacao}). A Tabela~\ref{tab:negativos} mostra os casos que verificámos.
+
+\begin{table}[H]
+  \centering
+  \caption{Casos negativos verificados: cada pedido inválido devolve o código \acs{HTTP} adequado e uma mensagem de erro em \acs{JSON}.}
+  \label{tab:negativos}
+  \small
+  \begin{tabularx}{\textwidth}{lXl}
+    \toprule
+    \textbf{Caso} & \textbf{Comportamento esperado} & \textbf{OK} \\
+    \midrule
+    \texttt{POST} de uma entrada com identificador repetido & \texttt{409} \enquote{Registo duplicado} & $\checkmark$ \\[2pt]
+    \texttt{limit=-1} ou \texttt{year=abc} na listagem & \texttt{400} \enquote{Parâmetro inválido} & $\checkmark$ \\[2pt]
+    Entrada sem \texttt{id} & \texttt{400} \enquote{Campo obrigatório em falta: id} & $\checkmark$ \\[2pt]
+    Catálogo com identificador não numérico & \texttt{400} & $\checkmark$ \\[2pt]
+    Catálogo inexistente & \texttt{404} \enquote{Catálogo não encontrado} & $\checkmark$ \\[2pt]
+    \texttt{GET} de uma entrada já removida & \texttt{404} \enquote{Livro não encontrado} & $\checkmark$ \\[2pt]
+    Resultado com chave inválida (\texttt{\{"abc": 1\}}) & \texttt{400} \enquote{Chave inválida para years} & $\checkmark$ \\[2pt]
+    Análise de um catálogo removido & \texttt{404} & $\checkmark$ \\[2pt]
+    Comando do Hadoop que termina com erro & O \emph{middleware} rejeita com o código de saída & $\checkmark$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Os testes unitários dos \emph{scripts} MapReduce cobrem os casos limite da entrada: cabeçalho, linhas vazias, ano não numérico, entrada sem língua, livro com duas línguas e valores inválidos no \emph{reducer}. Um dos testes divide o \ac{CSV} em dois \emph{splits}, corre um \emph{mapper} sobre cada um e confirma que o \emph{reducer} produz o mesmo resultado do que com um só \emph{mapper}. É o que acontece quando o Hadoop divide um ficheiro grande.
+
+\section{Execução no Hadoop}
+\label{sec:execucao-hadoop}
+
+Validámos o ciclo completo no Hadoop da \ac{VM}, contra o Supabase em produção, com três catálogos. O primeiro tinha as 5 entradas do teste de integração. O segundo foi gerado com 2\,500 entradas em 151 anos e 5 línguas, com contagens conhecidas à partida, e serviu para testar a paginação da exportação numa fase em que o site do Projeto Gutenberg estava em manutenção. O terceiro foi o \texttt{books.csv} do enunciado, com 72\,087 entradas. A Tabela~\ref{tab:hadoop} resume os resultados.
+
+\begin{table}[H]
+  \centering
+  \caption{Execuções do ciclo completo (exportação, dois jobs MapReduce e envio dos resultados) no Hadoop 3.3.4 da \acs{VM}, contra o Supabase em produção.}
+  \label{tab:hadoop}
+  \small
+  \begin{tabularx}{\textwidth}{lrrrX}
+    \toprule
+    \textbf{Catálogo} & \textbf{Entradas} & \textbf{Anos} & \textbf{Línguas} & \textbf{Duração do ciclo} \\
+    \midrule
+    Teste & 5 & 2 & 3 & 48,8\,s (Node.js) \\
+    Gerado & 2\,500 & 151 & 5 & 47,4\,s (Node.js, modo servidor) \\
+    \texttt{books.csv} & 72\,087 & 42 & 68 & 61,2\,s (\texttt{curl}); 59,9\,s (Node.js) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+A duração quase não muda entre 5 e 72\,087 entradas. Cada job demora cerca de 25 segundos, e quase todo esse tempo vai para arrancar os contentores do \ac{YARN} e não para processar dados. Com o catálogo completo, o \texttt{seed.sh} demorou 15 segundos no total (criação do catálogo, envio dos 8\,MB e inserção). Pelos valores de \texttt{created\_at}, a inserção das 72\,087 linhas levou cerca de 11 segundos. A exportação de todas as entradas demorou 9,7 segundos.
+
+Com o \texttt{books.csv}, o ano com mais livros foi 2004, com 7\,118 entradas, e as línguas mais frequentes foram o inglês (58\,188), o francês (3\,679) e o finlandês (2\,715). O campo \texttt{YEAR} deste catálogo contém a data de publicação no Projeto Gutenberg e não a da edição original. Por isso os anos vão de 1971 a 2023, e um pedido como \texttt{GET /analysis/4/years/1980} devolve corretamente zero. A Listagem~\ref{lst:hdfs} mostra os ficheiros que o job deixou no \ac{HDFS} para o catálogo gerado.
+
+\needspace{10\baselineskip}
+\begin{lstlisting}[caption={Conteúdo do HDFS depois dos dois jobs sobre o catálogo gerado (tamanho em bytes e caminho), com o resultado por língua.}, label={lst:hdfs}]
+$ hdfs dfs -ls -R /user/hadoop/dsn/catalog-2
+152893 /user/hadoop/dsn/catalog-2/input/catalog.csv
+     0 /user/hadoop/dsn/catalog-2/output-languages/_SUCCESS
+    35 /user/hadoop/dsn/catalog-2/output-languages/part-00000
+     0 /user/hadoop/dsn/catalog-2/output-years/_SUCCESS
+  1204 /user/hadoop/dsn/catalog-2/output-years/part-00000
+
+$ hdfs dfs -cat /user/hadoop/dsn/catalog-2/output-languages/part-*
+de      479
+en      511
+es      491
+fr      504
+pt      515
+\end{lstlisting}
+
+\section{Verificação Independente}
+\label{sec:verificacao}
+
+Para não depender só do nosso próprio código, calculámos as contagens esperadas com um \emph{script} Python à parte, que lê o \texttt{books.csv} original com o módulo \texttt{csv} e não passa pela \ac{API}, pela base de dados nem pelo Hadoop. Depois comparámos chave a chave com os documentos guardados no Supabase. Os resultados coincidiram nos três catálogos. Com o \texttt{books.csv}, as 42 chaves de ano somam exatamente as 72\,087 entradas. As 68 chaves de língua somam 72\,292, porque 200 livros têm mais do que uma língua (195 com duas e 5 com três) e contam em cada uma delas. A Listagem~\ref{lst:get-prod} mostra a resposta da \ac{API} em produção para o ano com mais livros.
+
+\needspace{8\baselineskip}
+\begin{lstlisting}[caption={Consulta do número de livros emitidos em 2004 no catálogo do Projeto Gutenberg, na \acs{API} em produção.}, label={lst:get-prod}]
+$ curl https://epbdqlphblgdgylowozv.supabase.co/functions/v1/analysis/4/years/2004
+{
+  "catalog_id": 4,
+  "year": "2004",
+  "count": 7118,
+  "updated_at": "2026-11-17T12:43:22.401+00:00"
+}
+\end{lstlisting}

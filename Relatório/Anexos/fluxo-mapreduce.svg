@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+  <rect width="900" height="330" fill="#ffffff"/>
+  <g font-size="13" font-weight="bold" fill="#0C2440" text-anchor="middle">
+    <text x="105" y="24">Entrada (CSV)</text>
+    <text x="330" y="24">Map (mapper_year.py)</text>
+    <text x="545" y="24">Shuffle &amp; Sort</text>
+    <text x="760" y="24">Reduce (reducer.py)</text>
+  </g>
+
+  <!-- input split 1 -->
+  <rect x="15" y="45" width="180" height="110" rx="6" fill="#f5f4f2" stroke="#9ca3af"/>
+  <g font-family="Menlo, monospace" font-size="11" fill="#1f2937">
+    <text x="25" y="68">1,1980,"Hello, ...",en</text>
+    <text x="25" y="88">2,1980,Second,en</text>
+    <text x="25" y="108">3,1871,"Quote ...",fr</text>
+    <text x="25" y="140" fill="#6b7280">split 1</text>
+  </g>
+  <!-- input split 2 -->
+  <rect x="15" y="175" width="180" height="110" rx="6" fill="#f5f4f2" stroke="#9ca3af"/>
+  <g font-family="Menlo, monospace" font-size="11" fill="#1f2937">
+    <text x="25" y="198">4,,No year,,C</text>
+    <text x="25" y="218">5,1871,Multi,en; fr</text>
+    <text x="25" y="270" fill="#6b7280">split 2</text>
+  </g>
+
+  <!-- mappers -->
+  <rect x="255" y="65" width="150" height="70" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <g font-family="Menlo, monospace" font-size="12" fill="#78350f">
+    <text x="270" y="92">(1980, 2)</text>
+    <text x="270" y="116">(1871, 1)</text>
+  </g>
+  <rect x="255" y="195" width="150" height="70" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <g font-family="Menlo, monospace" font-size="12" fill="#78350f">
+    <text x="270" y="222">(1871, 1)</text>
+    <text x="270" y="246" fill="#9a3412" font-size="11">(linha 4 ignorada)</text>
+  </g>
+  <line x1="195" y1="100" x2="253" y2="100" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+  <line x1="195" y1="230" x2="253" y2="230" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+
+  <!-- shuffle -->
+  <rect x="470" y="65" width="150" height="70" rx="6" fill="#eff6ff" stroke="#3b82f6"/>
+  <g font-family="Menlo, monospace" font-size="12" fill="#1e3a8a">
+    <text x="485" y="92">(1871, 1)</text>
+    <text x="485" y="116">(1871, 1)</text>
+  </g>
+  <rect x="470" y="195" width="150" height="70" rx="6" fill="#eff6ff" stroke="#3b82f6"/>
+  <g font-family="Menlo, monospace" font-size="12" fill="#1e3a8a">
+    <text x="485" y="234">(1980, 2)</text>
+  </g>
+  <line x1="405" y1="100" x2="468" y2="100" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+  <line x1="405" y1="112" x2="468" y2="225" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+  <line x1="405" y1="225" x2="468" y2="112" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+
+  <!-- reduce -->
+  <rect x="685" y="120" width="150" height="90" rx="6" fill="#d1fae5" stroke="#10b981"/>
+  <g font-family="Menlo, monospace" font-size="13" fill="#064e3b">
+    <text x="705" y="155">(1871, 2)</text>
+    <text x="705" y="182">(1980, 2)</text>
+  </g>
+  <line x1="620" y1="100" x2="683" y2="150" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+  <line x1="620" y1="230" x2="683" y2="180" stroke="#334155" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="760" y="238" text-anchor="middle" font-size="12" fill="#334155">POST /analysis/:cid/years</text>
+  <text x="760" y="256" text-anchor="middle" font-size="12" fill="#334155">{"1871": 2, "1980": 2}</text>
+</svg>

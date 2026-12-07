@@ -1,0 +1,43 @@
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usetheme{metropolis}
+\usepackage{appendixnumberbeamer}
+
+\input{config/tema.tex}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{fontawesome5}
+\usepackage{tikz}
+\usepackage{amsmath}
+\usetikzlibrary{positioning}
+
+\graphicspath{{imagens/}}
+
+% Inclui a imagem se existir; caso contrário desenha um rectângulo com a descrição.
+\newcommand{\safegraphics}[3][height=0.6\textheight, keepaspectratio]{%
+  \IfFileExists{#2}{\includegraphics[#1]{#2}}%
+  {\fbox{\parbox{0.6\textwidth}{\centering\itshape\small
+    Imagem em falta: \texttt{\detokenize{#2}}\\[2pt]\normalfont #3}}}%
+}
+
+\input{config/identidade.tex}
+
+\begin{document}
+
+\include{slides/01-titulo}
+\include{slides/02-objetivos}
+\include{slides/03-requisitos}
+\include{slides/04-arquitectura}
+\include{slides/05-implementacao}
+\include{slides/06-ambiente}
+\include{slides/07-demo}
+\include{slides/08-testes}
+\include{slides/09-analise-critica}
+\include{slides/10-conclusoes}
+\include{slides/11-obrigado}
+
+\end{document}

@@ -2,9 +2,10 @@
 # VM Hadoop do projeto DSN (single node), reproduzível com Multipass:
 #   multipass launch 24.04 --name dsn-hadoop --cpus 2 --memory 4G --disk 20G \
 #     --cloud-init infra/multipass/cloud-init.yaml
-# Segue os passos do Módulo 3 (JDK 11, utilizador hadoop, chaves SSH, Hadoop 3.3.4,
-# core/hdfs/mapred/yarn-site.xml, formatação do NameNode) e deixa o HDFS, o YARN e o
-# middleware Node.js como serviços systemd. O código do projeto é copiado pelo launch.sh.
+# Segue os passos do Módulo 3 (JDK 11, utilizador hadoop com password 1234, chaves SSH,
+# Hadoop 3.3.4, core/hdfs/mapred/yarn-site.xml, formatação do NameNode) e deixa o HDFS,
+# o YARN e o middleware Node.js como serviços systemd. O código do projeto é copiado
+# pelo launch.sh. Acesso: ssh hadoop@<IP da VM> (password 1234).
 
 package_update: true
 packages:
@@ -15,14 +16,18 @@ packages:
   - curl
   - jq
 
+hostname: dsn-hadoop
+
 users:
   - default
   - name: hadoop
     gecos: Hadoop
     groups: [sudo]
     shell: /bin/bash
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    lock_passwd: true
+    lock_passwd: false
+
+# SSH com login por password (a password do hadoop é definida no runcmd)
+ssh_pwauth: true
 
 write_files:
   - path: /opt/dsn-setup/core-site.xml
@@ -167,6 +172,7 @@ write_files:
       Environment=PORT=3000
       Environment=JAVA_HOME=/usr/lib/jvm/java-11
       Environment=HADOOP_HOME=/home/hadoop/hadoop
+      EnvironmentFile=-/etc/default/dsn-middleware
       ExecStart=/usr/bin/node index.js serve
       Restart=always
       RestartSec=5
@@ -175,6 +181,9 @@ write_files:
       WantedBy=multi-user.target
 
 runcmd:
+  # Password simples, como no Módulo 3 (ambiente de testes). Fica no runcmd porque o
+  # Multipass reescreve o YAML e um valor só com dígitos deixaria de ser texto.
+  - echo 'hadoop:1234' | chpasswd
   # Caminho do Java independente da arquitetura (amd64 em PCs, arm64 em Macs Apple Silicon)
   - ln -sfn "/usr/lib/jvm/java-11-openjdk-$(dpkg --print-architecture)" /usr/lib/jvm/java-11
   - systemctl enable --now ssh

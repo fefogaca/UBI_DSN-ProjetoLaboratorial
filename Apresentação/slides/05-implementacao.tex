@@ -1,0 +1,32 @@
+\begin{frame}{Implementação}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+      \textbf{\faLaptopCode\ Stack}
+      \begin{itemize}
+        \footnotesize
+        \item Edge Functions em JavaScript (Deno 2) e Postgres.
+        \item Hadoop 3.3.4, JDK 11, Python 3.12.
+        \item Node.js 18, sem dependências.
+      \end{itemize}
+
+      \vspace{0.15cm}
+      \textbf{\faCogs\ Detalhes técnicos}
+      \begin{itemize}
+        \footnotesize
+        \item Exportação em páginas de 1\,000 linhas.
+        \item 11\,587 títulos com quebras de linha.
+        \item Agregação no \emph{mapper}: 72\,088 linhas, 59 pares.
+      \end{itemize}
+
+    \column{0.45\textwidth}
+      \begin{block}{Fluxo principal}
+        \footnotesize
+        \texttt{GET ?format=csv} $\to$ HDFS $\to$ dois jobs $\to$ \texttt{POST /analysis}
+      \end{block}
+
+      \begin{block}{Garantias}
+        \footnotesize
+        Segundo pedido para o mesmo catálogo recebe \texttt{409}.
+      \end{block}
+  \end{columns}
+\end{frame}

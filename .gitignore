@@ -40,3 +40,8 @@ _minted-*/
 *.pyg
 Relatório/main.pdf
 *.bbl-SAVE-ERROR
+*.nav
+*.snm
+*.vrb
+Apresentação/main.pdf
+.dsn-tmp.*/

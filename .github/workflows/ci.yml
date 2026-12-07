@@ -29,8 +29,12 @@ jobs:
         run: node --check middleware/node/index.js && node --check middleware/node/hadoop.js
       - name: Sintaxe Python (MapReduce)
         run: python3 -m py_compile hadoop/*.py
-      - name: ShellCheck (scripts curl e Hadoop)
-        run: shellcheck -S warning hadoop/run_job.sh middleware/curl/*.sh infra/multipass/launch.sh
+      - name: ShellCheck (scripts curl, Hadoop e Multipass)
+        run: shellcheck -S warning hadoop/run_job.sh middleware/curl/*.sh infra/multipass/launch.sh tests/e2e/*.sh
+      - name: Esquema do cloud-init
+        run: |
+          sudo apt-get install -y -qq cloud-init > /dev/null
+          cloud-init schema --config-file infra/multipass/cloud-init.yaml --annotate
 
   unit:
     name: Testes unitários
@@ -83,3 +87,65 @@ jobs:
       - name: Logs das funções
         if: failure()
         run: cat functions.log 2>/dev/null || echo "Sem logs das funções (o passo falhou antes de as servir)."
+
+  e2e:
+    name: Ponta a ponta (VM Multipass)
+    runs-on: ubuntu-latest
+    needs: [integration]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+      - name: Ativar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instalar Multipass
+        run: |
+          sudo snap install multipass
+          for i in $(seq 1 60); do [ -S /var/snap/multipass/common/multipass_socket ] && break; sleep 2; done
+          sudo chmod a+rw /var/snap/multipass/common/multipass_socket
+          sudo iptables -P FORWARD ACCEPT
+          multipass version
+      - name: Iniciar Supabase local
+        run: supabase start
+      - name: Servir Edge Functions
+        run: |
+          nohup supabase functions serve > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/functions/v1/catalogs || true)
+            [ "$code" = "200" ] && exit 0
+            sleep 2
+          done
+          cat functions.log; exit 1
+      - name: Criar a VM com o cloud-init
+        run: ./infra/multipass/launch.sh
+      - name: Apontar o middleware para o Supabase local
+        timeout-minutes: 5
+        run: |
+          # O IP do runner na rede da VM é o endereço de origem da rota até ela (sem entrar na VM).
+          VM_IP=$(multipass info dsn-hadoop --format json | jq -r '.info["dsn-hadoop"].ipv4[0]')
+          HOST_IP=$(ip -4 route get "$VM_IP" | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+          echo "VM $VM_IP, runner $HOST_IP"
+          API_URL="http://$HOST_IP:54321/functions/v1" ./infra/multipass/launch.sh sync
+      - name: SSH com password (hadoop / 1234)
+        timeout-minutes: 3
+        run: |
+          sudo apt-get install -y -qq sshpass > /dev/null
+          IP=$(multipass info dsn-hadoop --format json | jq -r '.info["dsn-hadoop"].ipv4[0]')
+          sshpass -p 1234 ssh -o StrictHostKeyChecking=no -o PreferredAuthentications=password hadoop@"$IP" '~/hadoop/bin/hdfs version | head -1'
+      - name: Pipeline completo (books.csv)
+        timeout-minutes: 20
+        env:
+          API: http://127.0.0.1:54321/functions/v1
+        run: ./tests/e2e/multipass_pipeline.sh
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          multipass list || true
+          multipass exec dsn-hadoop -- tail -n 60 /var/log/cloud-init-output.log | cat || true
+          multipass exec dsn-hadoop -- sudo journalctl -u dsn-middleware -n 60 --no-pager | cat || true
+          cat functions.log 2>/dev/null || true

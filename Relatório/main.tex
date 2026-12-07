@@ -59,9 +59,11 @@ tiago.dias.pereira@ubi.pt}
 }
 
 \maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
 
 \begin{abstract}
-Este relatório descreve o desenvolvimento e a instalação, numa cloud pública, de serviços REST para gerir e analisar os catálogos do Projeto Gutenberg. A gestão foi construída com duas Edge Functions do Supabase escritas em JavaScript, sobre uma base de dados Postgres que guarda os resultados de análise como documentos JSON. O processamento usa o Hadoop 3.3.4 numa máquina virtual Ubuntu, onde funções de mapeamento e de redução em Python contam os livros por ano e por língua com o Hadoop Streaming. Um middleware, numa versão mínima com curl e noutra com Node.js, liga as duas camadas. Com o catálogo do enunciado (72\,087 entradas), o ciclo completo demorou cerca de um minuto, e as contagens guardadas coincidiram com um cálculo independente nas 42 chaves de ano e nas 68 de língua. Testes unitários, um teste de integração da API e um pipeline de integração contínua validam cada alteração.
+Este relatório descreve o desenvolvimento e a instalação, numa cloud pública, de serviços REST para gerir e analisar os catálogos do Projeto Gutenberg. A gestão foi construída com duas Edge Functions do Supabase escritas em JavaScript, sobre uma base de dados Postgres que guarda os resultados de análise como documentos JSON. O processamento usa o Hadoop 3.3.4 em máquinas virtuais Ubuntu, onde funções de mapeamento e de redução em Python contam os livros por ano e por língua com o Hadoop Streaming. Um middleware, numa versão mínima com curl e noutra com Node.js, liga as duas camadas. As funções foram desenvolvidas primeiro num Supabase local e só depois publicadas no projeto oficial. A equipa testou o Hadoop numa máquina virtual partilhada, alojada num servidor Proxmox de um dos elementos, e cada elemento desenvolveu numa máquina local criada com o Multipass. No fim, reunimos a instalação num ficheiro cloud-init que monta uma máquina equivalente em cerca de sete minutos, em macOS, Windows ou Linux. Com o catálogo do enunciado (72\,087 entradas), o ciclo completo demorou entre 60 e 71 segundos nos dois ambientes, e as contagens guardadas coincidiram com um cálculo independente nas 42 chaves de ano e nas 68 de língua. Testes unitários, um teste de integração da API e um teste de ponta a ponta numa máquina Multipass correm em integração contínua a cada alteração.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -75,7 +77,7 @@ O Projeto Gutenberg mantém uma biblioteca digital com dezenas de milhares de li
 
 O trabalho tem três peças. A primeira é um conjunto de serviços Representational State Transfer (REST) que guarda e devolve os catálogos. A segunda é um servidor Hadoop que os processa com o modelo MapReduce \cite{dean2008}. A terceira é um middleware \cite{etzkorn2017} que leva os dados da cloud para o Hadoop e traz de volta os resultados.
 
-Entre o Firebase e o Supabase, escolhemos o Supabase \cite{supabase-docs}, cujas Edge Functions tinham sido apresentadas nas aulas práticas \cite{simoes-supabase101}. Como o Supabase não oferece uma base de dados NoSQL como a Firestore, guardámos cada resultado de análise como um documento JSON Binary (JSONB) no Postgres, o que se aproxima do modelo da Firestore. O Hadoop segue a instalação \emph{single node} do Módulo 3 da unidade curricular \cite{simoes-modulo3}, numa máquina virtual (VM) só acessível através de um servidor intermédio.
+Entre o Firebase e o Supabase, escolhemos o Supabase \cite{supabase-docs}, cujas Edge Functions tinham sido apresentadas nas aulas práticas \cite{simoes-supabase101}. Como o Supabase não oferece uma base de dados NoSQL como a Firestore, guardámos cada resultado de análise como um documento JSON Binary (JSONB) no Postgres, o que se aproxima do modelo da Firestore. O Hadoop segue a instalação \emph{single node} do Módulo 3 da unidade curricular \cite{simoes-modulo3}. Usámos dois ambientes: uma máquina virtual (VM) partilhada pela equipa e máquinas locais criadas com o Multipass \cite{multipass}, descritas na Secção~\ref{sec:ambientes}.
 
 As secções seguintes apresentam os requisitos (Secção~\ref{sec:requisitos}), a arquitetura (Secção~\ref{sec:arquitetura}), a implementação (Secção~\ref{sec:implementacao}), os testes (Secção~\ref{sec:testes}), a análise crítica (Secção~\ref{sec:analise}) e a conclusão (Secção~\ref{sec:conclusao}).
 
@@ -105,6 +107,7 @@ Os não funcionais (RNF) derivam das condições de execução:
   \item[RNF4] Exportar cada entrada numa única linha, porque o Hadoop lê linha a linha.
   \item[RNF5] Não guardar passwords nem chaves no repositório.
   \item[RNF6] Fazer passar todas as alterações por testes automáticos.
+  \item[RNF7] Permitir recriar o servidor Hadoop num computador pessoal, sem passos manuais.
 \end{itemize}
 
 % ============================================================================
@@ -149,7 +152,20 @@ O esquema tem três tabelas. \texttt{catalogs} guarda o nome e a descrição. \t
 
 \subsection{Hadoop e Middleware}
 
-O Hadoop 3.3.4 corre numa VM Ubuntu 24.04 (2 vCPU, 2 GB de RAM) com o Hadoop Distributed File System (HDFS) e o Yet Another Resource Negotiator (YARN). Os jobs usam o Hadoop Streaming \cite{hadoop-streaming}: o \emph{mapper} e o \emph{reducer} são \emph{scripts} Python que leem do \emph{standard input} e escrevem pares no \emph{standard output} \cite{kumar2018}. O middleware tem duas versões com o mesmo fluxo. A mínima é um conjunto de \emph{scripts} Bash com \texttt{curl} e corre na VM. A extra é um backend Node.js que expõe \texttt{POST /pipeline/:id} e corre na VM ou noutra máquina, executando então os comandos por SSH.
+O Hadoop 3.3.4 corre em VMs Ubuntu 24.04 com o Hadoop Distributed File System (HDFS) e o Yet Another Resource Negotiator (YARN). Os jobs usam o Hadoop Streaming \cite{hadoop-streaming}: o \emph{mapper} e o \emph{reducer} são \emph{scripts} Python que leem do \emph{standard input} e escrevem pares no \emph{standard output} \cite{kumar2018}. O middleware tem duas versões com o mesmo fluxo. A mínima é um conjunto de \emph{scripts} Bash com \texttt{curl} e corre na VM. A extra é um backend Node.js que expõe \texttt{POST /pipeline/:id} e corre na VM ou noutra máquina, executando então os comandos por SSH.
+
+\subsection{Ambientes de Execução}
+\label{sec:ambientes}
+
+\textit{Supabase local e produção.} Desenvolvemos as Edge Functions e o esquema primeiro num Supabase local, que a CLI do Supabase arranca em Docker com o comando \texttt{supabase start}, como na aula prática \cite{simoes-supabase101}. As funções corriam com \texttt{supabase functions serve} em \texttt{http://127.0.0.1:54321}, e os testes de integração passavam aí antes de qualquer publicação. Só com tudo a funcionar aplicámos a migração e publicámos as funções no projeto oficial. A CI repete este percurso: os testes de integração e de ponta a ponta correm sempre contra um Supabase local, e a produção só recebe código que já passou por eles.
+
+\textit{VM partilhada.} Para testarmos todos no mesmo ambiente, um dos elementos (Felipe Dourado) criou uma VM (Ubuntu 24.04, 2 vCPU, 2 GB de RAM) na sua infraestrutura pessoal, um servidor com Proxmox, e instalou nela o Hadoop seguindo o Módulo 3. A rede foi configurada para que a VM não fosse acessível diretamente a partir da Internet. O acesso fazia-se por WireGuard, instalado no Proxmox, e cada colega recebeu um ficheiro de configuração próprio que só dava acesso a essa VM, sem expor o resto do servidor. O HDFS, o YARN e o middleware Node.js arrancavam como serviços \texttt{systemd}, por isso a VM ficava pronta depois de cada reinício. Foi nela que corremos os ciclos contra a produção do Apêndice~\ref{ap:evidencias}.
+
+\textit{Desenvolvimento individual.} Nem sempre convinha mexer no ambiente partilhado. Para o trabalho de cada um usámos o Multipass \cite{multipass}, uma ferramenta da Canonical que cria VMs Ubuntu a partir das imagens \emph{cloud} oficiais. O Módulo 3 sugere descarregar a ISO do Ubuntu Server e instalá-la num \emph{hypervisor} como o VirtualBox ou o VMware. Preferimos o Multipass porque a imagem já vem instalada, a VM recebe um IP acessível a partir do computador sem configurar a rede, e o acesso por SSH funciona logo. O mesmo comando funciona em macOS (incluindo Apple Silicon), Windows e Linux.
+
+\textit{Instalação reproduzível.} No fim do trabalho, reunimos todos os passos num ficheiro \texttt{cloud-init} \cite{cloud-init} (\texttt{infra/multipass/cloud-init.yaml}), que o Multipass aplica no primeiro arranque. Instala o JDK 11, cria o utilizador \texttt{hadoop} com a password \texttt{1234} e acesso SSH por password, como no Módulo 3, instala o Hadoop 3.3.4, escreve os quatro ficheiros XML, formata o HDFS e regista os serviços. Em macOS e Linux, o \emph{script} \texttt{launch.sh} cria a VM, copia os \emph{scripts} do projeto e mostra o IP; em Windows, o README descreve os mesmos passos como comandos do Multipass. Num computador com Apple Silicon, a VM ficou pronta em cerca de sete minutos.
+
+\textit{Demonstração.} Terminado o trabalho, apagámos a VM partilhada e passámos a usar a VM local. A rede \emph{eduroam} da UBI tem uma \emph{firewall} restritiva que não deixa chegar a máquinas virtuais alojadas em centros de dados, nem através do WireGuard, e uma demonstração dependente dessa ligação arriscava falhar. Com a VM local, a demonstração depende só do portátil e de acesso à Internet para o Supabase (RNF7).
 
 \subsection{Decisões de Projeto}
 
@@ -222,9 +238,9 @@ done
 \section{Testes e Validação}
 \label{sec:testes}
 
-Testámos em quatro níveis, e o Apêndice~\ref{ap:evidencias} reúne o output real de cada funcionalidade. Os testes unitários verificam os \emph{scripts} MapReduce (8 testes Python), a normalização e a conversão CSV das funções (7 testes Deno) e a execução de comandos do middleware (3 testes Node.js). Um teste de integração com 9 passos percorre toda a API contra um Supabase real e usa os mappers e o reducer verdadeiros para simular o Hadoop. Corremos o ciclo completo no Hadoop da VM, contra a produção. Por fim, comparámos os resultados com um cálculo independente.
+Testámos em cinco níveis, e o Apêndice~\ref{ap:evidencias} reúne o output real de cada funcionalidade. Os testes unitários verificam os \emph{scripts} MapReduce (8 testes Python), a normalização e a conversão CSV das funções (7 testes Deno) e a execução de comandos do middleware (3 testes Node.js). Um teste de integração com 9 passos percorre toda a API contra um Supabase real e usa os mappers e o reducer verdadeiros para simular o Hadoop. Um teste de ponta a ponta cria uma VM Multipass com o \texttt{cloud-init} do projeto, importa o \texttt{books.csv} e corre o ciclo completo pelo middleware dessa VM. Corremos também o ciclo nas duas VMs contra a produção. Por fim, comparámos os resultados com um cálculo independente.
 
-Os três primeiros níveis correm em integração contínua (CI) no GitHub Actions, em cada \emph{push} para os ramos \texttt{dev} e \texttt{main}. Por regra da equipa, o código só passa para a \texttt{main} por \emph{pull request}, depois de o lint, os testes unitários e a integração terem sucesso.
+Os três primeiros níveis correm em integração contínua (CI) no GitHub Actions, em cada \emph{push} para os ramos \texttt{dev} e \texttt{main}. O teste de ponta a ponta corre num \emph{runner} Linux com virtualização, onde o Multipass cria a VM e o Supabase local, em Docker, faz de API. O lint inclui o ShellCheck dos \emph{scripts} e a validação do \texttt{cloud-init}. Por regra da equipa, o código só passa para a \texttt{main} por \emph{pull request}, depois de todos estes passos terem sucesso.
 
 \subsection{Casos Verificados}
 
@@ -258,7 +274,7 @@ Resultado com chave inválida & \texttt{400} \\
 
 \subsection{Execução no Hadoop}
 
-A Tabela~\ref{tab:hadoop} mostra o ciclo completo com três catálogos: as 5 entradas do teste, um catálogo gerado com 2\,500 entradas e contagens conhecidas (criado quando o site do Gutenberg esteve em manutenção) e o \texttt{books.csv}. A duração quase não muda com o tamanho: cada job demora cerca de 25 segundos, sobretudo a arrancar os contentores do YARN. Com o \texttt{books.csv}, a inserção das 72\,087 linhas levou cerca de 11 segundos e a exportação 9,7 segundos.
+A Tabela~\ref{tab:hadoop} mostra o ciclo completo com três catálogos: as 5 entradas do teste, um catálogo gerado com 2\,500 entradas e contagens conhecidas (criado quando o site do Gutenberg esteve em manutenção) e o \texttt{books.csv}. A duração quase não muda com o tamanho: cada job demora cerca de 25 segundos, sobretudo a arrancar os contentores do YARN. Com o \texttt{books.csv}, a inserção das 72\,087 linhas levou cerca de 11 segundos e a exportação 9,7 segundos. Na VM Multipass (2 vCPU, 4 GB, processador ARM), o mesmo catálogo deu contagens idênticas, com tempos 13 a 16\,\% mais longos.
 
 \begin{table}[t]
 \caption{Ciclo completo no Hadoop contra a produção}
@@ -272,8 +288,9 @@ A Tabela~\ref{tab:hadoop} mostra o ciclo completo com três catálogos: as 5 ent
 Teste & 5 & 2 & 3 & 48,8 s \\
 Gerado & 2\,500 & 151 & 5 & 47,4 s \\
 \texttt{books.csv} & 72\,087 & 42 & 68 & 61,2 s / 59,9 s \\
+\texttt{books.csv}$^{*}$ & 72\,087 & 42 & 68 & 71,2 s / 67,6 s \\
 \hline
-\multicolumn{5}{@{}l}{\scriptsize Último catálogo: middleware \texttt{curl} / Node.js.}
+\multicolumn{5}{@{}l}{\scriptsize \texttt{books.csv}: middleware \texttt{curl} / Node.js. $^{*}$VM Multipass.}
 \end{tabular}
 \end{table}
 
@@ -295,19 +312,23 @@ Calculámos as contagens esperadas com um \emph{script} Python à parte, que lê
 
 \textit{Revisão independente do código.} Antes de fechar o projeto, uma revisão encontrou quatro problemas que os testes não apanhavam. O filtro por língua comparava o campo inteiro e deixava de fora os livros com várias línguas, que a análise contava. A criação de um catálogo com ids repetidos devolvia 500. Um \texttt{limit} negativo também dava 500. O \texttt{seed.sh} imprimia sucesso quando o catálogo já existia. Corrigimos os quatro e acrescentámos casos ao teste de integração.
 
+\textit{Portabilidade da VM.} Ao preparar a VM Multipass para um Mac com Apple Silicon, vimos que o \texttt{run\_job.sh} assumia o caminho do Java da VM partilhada (\texttt{java-11-openjdk-amd64}), que não existe em ARM. Passámos a derivá-lo do \texttt{java} instalado, e o \texttt{cloud-init} cria um caminho comum às duas arquiteturas. Descobrimos também que o \texttt{multipass exec} fica preso quando a saída vai para \texttt{/dev/null}, e o \emph{script} de arranque passou a usar sempre um \emph{pipe}.
+
+\textit{Projeto em pausa.} No plano gratuito, o Supabase pausa um projeto ao fim de cerca de uma semana sem atividade, e o endereço das funções deixa de existir. Aconteceu-nos uma vez, durante os testes com o Multipass. Criámos um \emph{workflow} agendado que consulta a API duas vezes por semana.
+
 \textit{Riscos previstos.} Três situações foram tratadas antes de causarem falhas: as quebras de linha dos títulos, o limite de linhas por pedido e as variáveis de ambiente em SSH. Usámos o catálogo gerado de 2\,500 entradas para confirmar que a exportação lia todas as páginas.
 
 \subsection{Limitações}
 
-A limitação mais séria é a ausência de autenticação: com \texttt{verify\_jwt = false}, quem conheça o URL pode alterar ou apagar catálogos. A RLS protege a base de dados, mas não a API. Há também limites de escala: a importação recebe o CSV num só pedido, a exportação monta o catálogo em memória e o \texttt{POST /pipeline/:id} fica aberto cerca de um minuto. O Hadoop corre num único nó, por isso o paralelismo existe apenas no modelo. Por último, o campo \texttt{YEAR} não permite saber quantos livros foram escritos num ano, apenas quantos foram publicados no Gutenberg.
+A limitação mais séria é a ausência de autenticação: com \texttt{verify\_jwt = false}, quem conheça o URL pode alterar ou apagar catálogos. A RLS protege a base de dados, mas não a API. Há também limites de escala: a importação recebe o CSV num só pedido, a exportação monta o catálogo em memória e o \texttt{POST /pipeline/:id} fica aberto cerca de um minuto. O Hadoop corre num único nó, por isso o paralelismo existe apenas no modelo. A password \texttt{1234} e o SSH por password seguem o Módulo 3 e só são aceitáveis numa VM local de testes; numa máquina exposta usaríamos apenas chaves. Por último, o campo \texttt{YEAR} não permite saber quantos livros foram escritos num ano, apenas quantos foram publicados no Gutenberg.
 
 % ============================================================================
 \section{Conclusão e Trabalho Futuro}
 \label{sec:conclusao}
 
-Cumprimos todos os requisitos funcionais, incluindo os dois extra. A API gere catálogos e entradas e carregou as 72\,087 entradas do \texttt{books.csv}. A função de análise devolve o número de livros de qualquer ano ou língua. Os mappers e o reducer correm no Hadoop Streaming, e o ciclo funciona com o middleware \texttt{curl} e com o Node.js, com resultados iguais a um cálculo independente. Fica por resolver a proteção das operações de escrita.
+Cumprimos todos os requisitos funcionais, incluindo os dois extra. A API gere catálogos e entradas e carregou as 72\,087 entradas do \texttt{books.csv}. A função de análise devolve o número de livros de qualquer ano ou língua. Os mappers e o reducer correm no Hadoop Streaming, e o ciclo funciona com o middleware \texttt{curl} e com o Node.js, com resultados iguais a um cálculo independente. Qualquer elemento do grupo consegue recriar o servidor Hadoop com um comando, o que tornou a demonstração independente da rede onde estivermos. Fica por resolver a proteção das operações de escrita.
 
-A parte mais trabalhosa foi a fronteira entre a cloud e o Hadoop, e não cada camada. As duas falhas reais (o \texttt{EPIPE} e a versão da migração) só apareceram fora da máquina onde o código foi escrito, e a revisão independente encontrou o que os testes não cobriam. Num próximo projeto, poríamos a CI e o teste de ponta a ponta a funcionar logo no início.
+A parte mais trabalhosa foi a fronteira entre a cloud e o Hadoop, e não cada camada. As falhas reais (o \texttt{EPIPE}, a versão da migração e o caminho do Java em ARM) só apareceram fora da máquina onde o código foi escrito, e a revisão independente encontrou o que os testes não cobriam. Num próximo projeto, poríamos a CI e o teste de ponta a ponta a funcionar logo no início.
 
 Como trabalho futuro, propomos: exigir um JWT nas operações de escrita, mantendo públicas as consultas; importar e exportar em \emph{streaming}, por blocos de linhas; tornar o \texttt{POST /pipeline/:id} assíncrono, com consulta do estado; e guardar o histórico das análises em vez de substituir o documento.
 
@@ -315,9 +336,9 @@ Como trabalho futuro, propomos: exigir um JWT nas operações de escrita, manten
 \section{Evidências de Execução}
 \label{ap:evidencias}
 
-As listagens seguintes reproduzem o output real das execuções contra o Supabase em produção e o Hadoop da VM, de 17 e 20 de novembro de 2026. Os comandos usam \texttt{\$API} para o URL base das funções.
+As listagens seguintes reproduzem o output real das execuções contra o Supabase em produção e o Hadoop da VM partilhada, de 17 e 20 de novembro de 2026, e de uma VM Multipass, de 7 de dezembro. Os comandos usam \texttt{\$API} para o URL base das funções.
 
-\textit{Gestão dos catálogos.} A Listagem~\ref{lst:ev-crud} mostra o ciclo \texttt{POST}, \texttt{PUT}, \texttt{GET} e \texttt{DELETE} sobre um catálogo temporário, apagado no fim. A Listagem~\ref{lst:ev-seed} mostra a carga do \texttt{books.csv} com o \texttt{seed.sh}.
+\textit{Gestão dos catálogos.} A Listagem~\ref{lst:ev-crud} mostra o ciclo \texttt{POST}, \texttt{PUT}, \texttt{GET} e \texttt{DELETE} sobre uma entrada, e a Listagem~\ref{lst:ev-cat} faz o mesmo sobre o próprio catálogo, apagado no fim. Esta última inclui também o \texttt{POST} que recebe um resultado no formato produzido pelo Hadoop e o \texttt{GET} que o devolve. A Listagem~\ref{lst:ev-seed} mostra a carga do \texttt{books.csv} com o \texttt{seed.sh}.
 
 \begin{lstlisting}[caption={Gestão de um catálogo e de uma entrada (RF1).}, label={lst:ev-crud}]
 $ curl -X POST $API/catalogs -d '{"name": "Demonstração"}'
@@ -337,6 +358,31 @@ $ curl -X DELETE $API/catalogs/7/books/164
 
 $ curl $API/catalogs/7/books/164
 {"error": "Livro não encontrado"}   (HTTP 404)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Gestão do catálogo e receção de resultados, a 7 de dezembro (RF1, RF3, RF4).}, label={lst:ev-cat}]
+$ curl -X POST $API/catalogs -d '{"name": "Demonstração"}'
+{"id": 8, "name": "Demonstração", "total_books": 0}
+
+$ curl -X PUT $API/catalogs/8 -d '{"name": "Demonstração (editado)"}'
+{"id": 8, "name": "Demonstração (editado)", "updated_at": "2026-12-07T15:37:17.435844+00:00"}
+
+$ curl $API/catalogs
+[{"id": 4, "name": "Projeto Gutenberg", "total_books": 72087},
+ {"id": 8, "name": "Demonstração (editado)", "total_books": 0}]
+
+$ printf '1980\t2\n1871\t1\n' > resultado.tsv
+$ curl -X POST $API/analysis/8/years --data-binary @resultado.tsv
+{"catalog_id": 8, "kind": "years", "data": {"1871": 1, "1980": 2}, "meta": {"keys": 2, "mode": "replace", "source": "hadoop", "total_books": 3}}
+
+$ curl $API/analysis/8/years/1980
+{"catalog_id": 8, "year": "1980", "count": 2}
+
+$ curl -X DELETE $API/catalogs/8
+{"deleted": true, "catalog_id": 8}
+
+$ curl $API/catalogs/8
+{"error": "Catálogo não encontrado"}   (HTTP 404)
 \end{lstlisting}
 
 \begin{lstlisting}[caption={Carga do catálogo inicial com o \texttt{seed.sh} (RF2).}, label={lst:ev-seed}]
@@ -389,9 +435,32 @@ de	2180
 nl	994
 \end{lstlisting}
 
-\textit{Middleware e análise.} A Listagem~\ref{lst:ev-mw} mostra o registo do serviço Node.js durante um ciclo completo, e a Listagem~\ref{lst:ev-api} mostra as respostas da função de análise depois desse ciclo.
+\textit{Middleware e análise.} A Listagem~\ref{lst:ev-curl} mostra o middleware mínimo, só com \texttt{curl}, a correr na VM Multipass sobre uma cópia temporária do catálogo, já sem as linhas de registo do Hadoop. A Listagem~\ref{lst:ev-mw} mostra o registo do serviço Node.js durante um ciclo completo, e a Listagem~\ref{lst:ev-api} mostra as respostas da função de análise depois desse ciclo.
 
-\begin{lstlisting}[caption={Registo do middleware Node.js (serviço \texttt{dsn-middleware}) num ciclo completo (RF6, RF8).}, label={lst:ev-mw}]
+\begin{lstlisting}[caption={Middleware mínimo com \texttt{curl} na VM Multipass, a 7 de dezembro (RF3, RF6).}, label={lst:ev-curl}]
+$ ./middleware/curl/pipeline.sh 9
+>> GET $API/catalogs/9?format=csv
+   72087 entradas guardadas em /tmp/dsn_catalog_9.csv
+>> Hadoop: years
+   42 chaves distintas
+>> POST $API/analysis/9/years
+   resultados guardados
+>> Hadoop: languages
+   68 chaves distintas
+>> POST $API/analysis/9/languages
+   resultados guardados
+>> Exemplo: GET $API/analysis/9/years/1980
+{"catalog_id": 9, "year": "1980", "count": 0}
+
+real    1m22.495s
+
+$ curl $API/analysis/9/years/2004
+{"year": "2004", "count": 7118}
+$ curl $API/analysis/9/years    (campo meta)
+{"keys": 42, "mode": "replace", "source": "hadoop-curl", "total_books": 72087}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Registo do middleware Node.js (serviço \texttt{dsn-middleware}) num ciclo completo (RF8).}, label={lst:ev-mw}]
 $ journalctl -u dsn-middleware -o cat
 2026-11-20T18:49:56.252Z [4] a obter o catálogo em CSV
 2026-11-20T18:50:05.886Z [4] 72087 entradas
@@ -401,7 +470,7 @@ $ journalctl -u dsn-middleware -o cat
 2026-11-20T18:50:57.714Z [4] 68 chaves; a enviar para /analysis/4/languages
 \end{lstlisting}
 
-\begin{lstlisting}[caption={Respostas da função de análise em produção (RF3, RF4, RF7).}, label={lst:ev-api}]
+\begin{lstlisting}[float=!htb, caption={Respostas da função de análise em produção (RF3, RF4, RF7).}, label={lst:ev-api}]
 $ curl $API/analysis/4/years/2004
 {"catalog_id": 4, "year": "2004", "count": 7118, "updated_at": "2026-11-20T18:50:33.366+00:00"}
 
@@ -410,6 +479,31 @@ $ curl $API/analysis/4/languages/pt
 
 $ curl $API/analysis/4/years
 {"catalog_id": 4, "kind": "years", "data": {"1971": 1, "1972": 1, "1973": 2, ..., "2022": 2615, "2023": 2492}, "meta": {"keys": 42, "mode": "replace", "source": "hadoop-node-middleware", "total_books": 72087}}
+\end{lstlisting}
+
+\textit{VM Multipass.} A Listagem~\ref{lst:ev-mp} mostra a criação de uma VM a partir do \texttt{cloud-init}, num Mac com Apple Silicon, a 7 de dezembro de 2026, e o teste de ponta a ponta que corre também na CI. Neste teste, o middleware da VM fala com o Supabase local do computador.
+
+\begin{lstlisting}[float=tb, caption={Criação da VM Multipass e teste de ponta a ponta (RNF7).}, label={lst:ev-mp}]
+$ ./infra/multipass/launch.sh          (413 s)
+status: done
+active
+active
+8333 NameNode / 8503 DataNode / 8714 SecondaryNameNode
+8915 ResourceManager / 9059 NodeManager
+VM dsn-hadoop pronta.
+  SSH:          ssh hadoop@192.168.252.4   (password 1234)
+  Middleware:   http://192.168.252.4:3000   (POST /pipeline/<id>)
+
+$ ./tests/e2e/multipass_pipeline.sh
+ok  entradas importadas = 72087
+pipeline: 47 s
+ok  chaves de ano = 42
+ok  soma dos anos = 72087
+ok  chaves de língua = 68
+ok  soma das línguas = 72292
+ok  GET ano 2004 = 7118
+ok  GET língua en = 58188
+Teste ponta a ponta concluído com sucesso.
 \end{lstlisting}
 
 \bibliographystyle{IEEEtran}

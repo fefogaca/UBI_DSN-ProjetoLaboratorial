@@ -30,7 +30,7 @@ jobs:
       - name: Sintaxe Python (MapReduce)
         run: python3 -m py_compile hadoop/*.py
       - name: ShellCheck (scripts curl e Hadoop)
-        run: shellcheck -S warning hadoop/run_job.sh middleware/curl/*.sh
+        run: shellcheck -S warning hadoop/run_job.sh middleware/curl/*.sh infra/multipass/launch.sh
 
   unit:
     name: Testes unitários

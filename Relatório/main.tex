@@ -338,7 +338,7 @@ Como trabalho futuro, propomos: exigir um JWT nas operações de escrita, manten
 
 As listagens seguintes reproduzem o output real das execuções contra o Supabase em produção e o Hadoop da VM partilhada, de 17 e 20 de novembro de 2026, e de uma VM Multipass, de 7 de dezembro. Os comandos usam \texttt{\$API} para o URL base das funções.
 
-\textit{Gestão dos catálogos.} A Listagem~\ref{lst:ev-crud} mostra o ciclo \texttt{POST}, \texttt{PUT}, \texttt{GET} e \texttt{DELETE} sobre um catálogo temporário, apagado no fim. A Listagem~\ref{lst:ev-seed} mostra a carga do \texttt{books.csv} com o \texttt{seed.sh}.
+\textit{Gestão dos catálogos.} A Listagem~\ref{lst:ev-crud} mostra o ciclo \texttt{POST}, \texttt{PUT}, \texttt{GET} e \texttt{DELETE} sobre uma entrada, e a Listagem~\ref{lst:ev-cat} faz o mesmo sobre o próprio catálogo, apagado no fim. Esta última inclui também o \texttt{POST} que recebe um resultado no formato produzido pelo Hadoop e o \texttt{GET} que o devolve. A Listagem~\ref{lst:ev-seed} mostra a carga do \texttt{books.csv} com o \texttt{seed.sh}.
 
 \begin{lstlisting}[caption={Gestão de um catálogo e de uma entrada (RF1).}, label={lst:ev-crud}]
 $ curl -X POST $API/catalogs -d '{"name": "Demonstração"}'
@@ -358,6 +358,31 @@ $ curl -X DELETE $API/catalogs/7/books/164
 
 $ curl $API/catalogs/7/books/164
 {"error": "Livro não encontrado"}   (HTTP 404)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Gestão do catálogo e receção de resultados, a 7 de dezembro (RF1, RF3, RF4).}, label={lst:ev-cat}]
+$ curl -X POST $API/catalogs -d '{"name": "Demonstração"}'
+{"id": 8, "name": "Demonstração", "total_books": 0}
+
+$ curl -X PUT $API/catalogs/8 -d '{"name": "Demonstração (editado)"}'
+{"id": 8, "name": "Demonstração (editado)", "updated_at": "2026-12-07T15:37:17.435844+00:00"}
+
+$ curl $API/catalogs
+[{"id": 4, "name": "Projeto Gutenberg", "total_books": 72087},
+ {"id": 8, "name": "Demonstração (editado)", "total_books": 0}]
+
+$ printf '1980\t2\n1871\t1\n' > resultado.tsv
+$ curl -X POST $API/analysis/8/years --data-binary @resultado.tsv
+{"catalog_id": 8, "kind": "years", "data": {"1871": 1, "1980": 2}, "meta": {"keys": 2, "mode": "replace", "source": "hadoop", "total_books": 3}}
+
+$ curl $API/analysis/8/years/1980
+{"catalog_id": 8, "year": "1980", "count": 2}
+
+$ curl -X DELETE $API/catalogs/8
+{"deleted": true, "catalog_id": 8}
+
+$ curl $API/catalogs/8
+{"error": "Catálogo não encontrado"}   (HTTP 404)
 \end{lstlisting}
 
 \begin{lstlisting}[caption={Carga do catálogo inicial com o \texttt{seed.sh} (RF2).}, label={lst:ev-seed}]
@@ -410,9 +435,32 @@ de	2180
 nl	994
 \end{lstlisting}
 
-\textit{Middleware e análise.} A Listagem~\ref{lst:ev-mw} mostra o registo do serviço Node.js durante um ciclo completo, e a Listagem~\ref{lst:ev-api} mostra as respostas da função de análise depois desse ciclo.
+\textit{Middleware e análise.} A Listagem~\ref{lst:ev-curl} mostra o middleware mínimo, só com \texttt{curl}, a correr na VM Multipass sobre uma cópia temporária do catálogo, já sem as linhas de registo do Hadoop. A Listagem~\ref{lst:ev-mw} mostra o registo do serviço Node.js durante um ciclo completo, e a Listagem~\ref{lst:ev-api} mostra as respostas da função de análise depois desse ciclo.
 
-\begin{lstlisting}[caption={Registo do middleware Node.js (serviço \texttt{dsn-middleware}) num ciclo completo (RF6, RF8).}, label={lst:ev-mw}]
+\begin{lstlisting}[caption={Middleware mínimo com \texttt{curl} na VM Multipass, a 7 de dezembro (RF3, RF6).}, label={lst:ev-curl}]
+$ ./middleware/curl/pipeline.sh 9
+>> GET $API/catalogs/9?format=csv
+   72087 entradas guardadas em /tmp/dsn_catalog_9.csv
+>> Hadoop: years
+   42 chaves distintas
+>> POST $API/analysis/9/years
+   resultados guardados
+>> Hadoop: languages
+   68 chaves distintas
+>> POST $API/analysis/9/languages
+   resultados guardados
+>> Exemplo: GET $API/analysis/9/years/1980
+{"catalog_id": 9, "year": "1980", "count": 0}
+
+real    1m22.495s
+
+$ curl $API/analysis/9/years/2004
+{"year": "2004", "count": 7118}
+$ curl $API/analysis/9/years    (campo meta)
+{"keys": 42, "mode": "replace", "source": "hadoop-curl", "total_books": 72087}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Registo do middleware Node.js (serviço \texttt{dsn-middleware}) num ciclo completo (RF8).}, label={lst:ev-mw}]
 $ journalctl -u dsn-middleware -o cat
 2026-11-20T18:49:56.252Z [4] a obter o catálogo em CSV
 2026-11-20T18:50:05.886Z [4] 72087 entradas
@@ -422,7 +470,7 @@ $ journalctl -u dsn-middleware -o cat
 2026-11-20T18:50:57.714Z [4] 68 chaves; a enviar para /analysis/4/languages
 \end{lstlisting}
 
-\begin{lstlisting}[caption={Respostas da função de análise em produção (RF3, RF4, RF7).}, label={lst:ev-api}]
+\begin{lstlisting}[float=!htb, caption={Respostas da função de análise em produção (RF3, RF4, RF7).}, label={lst:ev-api}]
 $ curl $API/analysis/4/years/2004
 {"catalog_id": 4, "year": "2004", "count": 7118, "updated_at": "2026-11-20T18:50:33.366+00:00"}
 

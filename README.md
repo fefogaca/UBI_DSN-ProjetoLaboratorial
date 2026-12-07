@@ -65,10 +65,7 @@ O importador aceita os cabeçalhos `id,year,title,language,authors` e também o 
 
 ### Servidor Hadoop (VM com Multipass)
 
-Usámos dois ambientes para o Hadoop:
-
-- **VM partilhada** (Ubuntu 24.04, 2 vCPU, 2 GB), num servidor Proxmox pessoal de um dos elementos, para a equipa testar no mesmo ambiente. Cada colega tinha um perfil WireGuard próprio, com acesso apenas a essa VM. Foi apagada no fim, porque a rede *eduroam* da UBI não deixa chegar a VMs alojadas em centros de dados.
-- **VM local com o [Multipass](https://canonical.com/multipass)**, usada no desenvolvimento individual e na demonstração. É criada pelo ficheiro [`infra/multipass/cloud-init.yaml`](infra/multipass/cloud-init.yaml), que repete os passos do Módulo 3 sem intervenção manual.
+O Hadoop corre numa VM local criada com o [Multipass](https://canonical.com/multipass). O ficheiro [`infra/multipass/cloud-init.yaml`](infra/multipass/cloud-init.yaml) repete os passos do Módulo 3 sem intervenção manual, e qualquer elemento do grupo consegue montar a mesma VM no seu computador.
 
 **Porquê o Multipass.** O Módulo 3 sugere descarregar a ISO do Ubuntu Server e instalá-la à mão no VirtualBox ou no VMware. O Multipass é a ferramenta da Canonical (a empresa do Ubuntu) para criar VMs a partir das imagens *cloud* oficiais. A imagem já vem instalada, a VM recebe logo um IP acessível a partir do portátil e o SSH funciona sem configurar a rede. Com o `cloud-init`, a mesma VM fica pronta em cerca de 7 minutos, igual em macOS (Intel e Apple Silicon), Windows e Linux.
 

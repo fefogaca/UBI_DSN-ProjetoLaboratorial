@@ -124,15 +124,21 @@ jobs:
       - name: Criar a VM com o cloud-init
         run: ./infra/multipass/launch.sh
       - name: Apontar o middleware para o Supabase local
+        timeout-minutes: 5
         run: |
-          HOST_IP=$(multipass exec dsn-hadoop -- ip route | awk '/default/ {print $3; exit}')
+          # O IP do runner na rede da VM é o endereço de origem da rota até ela (sem entrar na VM).
+          VM_IP=$(multipass info dsn-hadoop --format json | jq -r '.info["dsn-hadoop"].ipv4[0]')
+          HOST_IP=$(ip -4 route get "$VM_IP" | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+          echo "VM $VM_IP, runner $HOST_IP"
           API_URL="http://$HOST_IP:54321/functions/v1" ./infra/multipass/launch.sh sync
       - name: SSH com password (hadoop / 1234)
+        timeout-minutes: 3
         run: |
           sudo apt-get install -y -qq sshpass > /dev/null
           IP=$(multipass info dsn-hadoop --format json | jq -r '.info["dsn-hadoop"].ipv4[0]')
           sshpass -p 1234 ssh -o StrictHostKeyChecking=no -o PreferredAuthentications=password hadoop@"$IP" '~/hadoop/bin/hdfs version | head -1'
       - name: Pipeline completo (books.csv)
+        timeout-minutes: 20
         env:
           API: http://127.0.0.1:54321/functions/v1
         run: ./tests/e2e/multipass_pipeline.sh

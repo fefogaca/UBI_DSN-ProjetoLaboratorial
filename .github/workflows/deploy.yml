@@ -52,8 +52,8 @@ jobs:
       - name: Deploy das Edge Functions
         if: steps.secrets.outputs.enabled == 'true'
         run: |
-          supabase functions deploy catalogs --project-ref "$PROJECT_REF" --use-api
-          supabase functions deploy analysis --project-ref "$PROJECT_REF" --use-api
+          supabase functions deploy catalogs --project-ref "$PROJECT_REF" --use-api --yes
+          supabase functions deploy analysis --project-ref "$PROJECT_REF" --use-api --yes
       - name: Smoke test em produção
         if: steps.secrets.outputs.enabled == 'true'
         env:

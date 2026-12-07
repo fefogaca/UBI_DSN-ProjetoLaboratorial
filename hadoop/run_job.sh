@@ -12,7 +12,8 @@ CSV="${2:?Indique o ficheiro CSV do catálogo}"
 CID="${3:-0}"
 
 # Em sessões SSH não interativas o ~/.bashrc não é carregado: definir valores por omissão.
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-11-openjdk-amd64}"
+# O JAVA_HOME é derivado do java instalado, para funcionar em amd64 (VM) e arm64 (Multipass em Mac M).
+export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
 export HADOOP_HOME="${HADOOP_HOME:-$HOME/hadoop}"
 export PATH="$PATH:$HADOOP_HOME/bin:$HADOOP_HOME/sbin"
 

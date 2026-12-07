@@ -59,6 +59,8 @@ tiago.dias.pereira@ubi.pt}
 }
 
 \maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
 
 \begin{abstract}
 Este relatório descreve o desenvolvimento e a instalação, numa cloud pública, de serviços REST para gerir e analisar os catálogos do Projeto Gutenberg. A gestão foi construída com duas Edge Functions do Supabase escritas em JavaScript, sobre uma base de dados Postgres que guarda os resultados de análise como documentos JSON. O processamento usa o Hadoop 3.3.4 em máquinas virtuais Ubuntu, onde funções de mapeamento e de redução em Python contam os livros por ano e por língua com o Hadoop Streaming. Um middleware, numa versão mínima com curl e noutra com Node.js, liga as duas camadas. As funções foram desenvolvidas primeiro num Supabase local e só depois publicadas no projeto oficial. A equipa testou o Hadoop numa máquina virtual partilhada, alojada num servidor Proxmox de um dos elementos, e cada elemento desenvolveu numa máquina local criada com o Multipass. No fim, reunimos a instalação num ficheiro cloud-init que monta uma máquina equivalente em cerca de sete minutos, em macOS, Windows ou Linux. Com o catálogo do enunciado (72\,087 entradas), o ciclo completo demorou entre 60 e 71 segundos nos dois ambientes, e as contagens guardadas coincidiram com um cálculo independente nas 42 chaves de ano e nas 68 de língua. Testes unitários, um teste de integração da API e um teste de ponta a ponta numa máquina Multipass correm em integração contínua a cada alteração.

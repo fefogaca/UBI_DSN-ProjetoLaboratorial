@@ -1,0 +1,27 @@
+\begin{frame}{Análise Crítica}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+      \textbf{\faExclamationTriangle\ Limitações}
+      \begin{itemize}
+        \footnotesize
+        \item API sem autenticação (\texttt{verify\_jwt = false}).
+        \item Hadoop num único nó.
+        \item \texttt{POST /pipeline} bloqueia cerca de 1 min.
+        \item \texttt{YEAR} é a data no Gutenberg.
+      \end{itemize}
+
+    \column{0.5\textwidth}
+      \textbf{\faLightbulb\ Mitigações}
+      \begin{itemize}
+        \footnotesize
+        \item RLS activa: só as funções acedem às tabelas.
+        \item Testes em produção com catálogos temporários.
+      \end{itemize}
+
+      \vspace{0.2cm}
+      \begin{block}{Lição aprendida}
+        \footnotesize
+        As falhas reais surgiram fora da nossa máquina: \texttt{EPIPE} no CI, Java em ARM.
+      \end{block}
+  \end{columns}
+\end{frame}

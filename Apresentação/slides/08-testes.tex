@@ -1,0 +1,28 @@
+\begin{frame}{Testes Efectuados}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+      \textbf{\faVial\ Testes positivos}
+      \begin{itemize}
+        \footnotesize
+        \item 18 testes unitários (Python, Deno, Node).
+        \item Integração da API em 9 passos.
+        \item Ponta a ponta numa VM Multipass, no CI.
+        \item 72\,087 livros: 42 anos, 68 línguas.
+      \end{itemize}
+
+    \column{0.5\textwidth}
+      \textbf{\faBug\ Testes negativos}
+      \begin{itemize}
+        \footnotesize
+        \item \texttt{id} repetido: \texttt{409}.
+        \item \texttt{limit=-1} ou \texttt{year=abc}: \texttt{400}.
+        \item Catálogo inexistente: \texttt{404}.
+      \end{itemize}
+
+      \vspace{0.2cm}
+      \begin{block}{Verificação independente}
+        \footnotesize
+        \emph{Script} Python sem API nem Hadoop: contagens iguais, chave a chave.
+      \end{block}
+  \end{columns}
+\end{frame}

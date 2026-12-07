@@ -1,0 +1,31 @@
+\begin{frame}{Ambiente Hadoop}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+      \textbf{\faServer\ Dois ambientes}
+      \begin{itemize}
+        \footnotesize
+        \item VM no Proxmox, via WireGuard: testes da equipa.
+        \item Multipass: desenvolvimento e demonstração.
+        \item \texttt{cloud-init}: VM pronta em $\sim$7 min.
+        \item \emph{eduroam} bloqueia a VM remota.
+      \end{itemize}
+
+      \vspace{0.15cm}
+      \textbf{\faTerminal\ Um comando}
+      \begin{itemize}
+        \footnotesize
+        \item \texttt{./infra/multipass/launch.sh}
+      \end{itemize}
+
+    \column{0.45\textwidth}
+      \begin{block}{Porquê o Multipass}
+        \footnotesize
+        Imagem oficial do Ubuntu, IP e SSH sem configurar a rede.
+      \end{block}
+
+      \begin{block}{Acesso}
+        \footnotesize
+        \texttt{ssh hadoop@<IP>}, password \texttt{1234}, como no Módulo 3.
+      \end{block}
+  \end{columns}
+\end{frame}

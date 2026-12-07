@@ -1,0 +1,28 @@
+\begin{frame}{Levantamento de Requisitos}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+      \textbf{\faCheckCircle\ Requisitos obrigatórios}
+      \begin{itemize}
+        \footnotesize
+        \item CRUD de catálogos e entradas.
+        \item Carga inicial do \texttt{books.csv}.
+        \item \texttt{POST} e \texttt{GET} de livros por ano.
+        \item \emph{Mapper} e \emph{reducer} em Python.
+        \item Middleware com \texttt{curl}.
+      \end{itemize}
+
+    \column{0.5\textwidth}
+      \textbf{\faStar\ Funcionalidades extra}
+      \begin{itemize}
+        \footnotesize
+        \item Contagem de livros por língua.
+        \item Middleware em Node.js.
+      \end{itemize}
+
+      \vspace{0.25cm}
+      \begin{block}{Restrição forte}
+        \footnotesize
+        Supabase não tem NoSQL: cada resultado é um documento JSONB no Postgres.
+      \end{block}
+  \end{columns}
+\end{frame}

@@ -1,0 +1,24 @@
+\begin{frame}{Arquitectura do Sistema}
+  \begin{columns}[c]
+    \column{0.6\textwidth}
+      \centering
+      \safegraphics[width=\linewidth, height=0.72\textheight, keepaspectratio]{imagens/arquitectura.pdf}
+        {Diagrama de arquitectura (Supabase, middleware, Hadoop).}
+
+    \column{0.4\textwidth}
+      \textbf{\faProjectDiagram\ Componentes}
+      \begin{itemize}
+        \footnotesize
+        \item \texttt{catalogs}: CRUD, importação e CSV.
+        \item \texttt{analysis}: anos e línguas.
+        \item Hadoop Streaming no HDFS.
+        \item Middleware \texttt{curl} ou Node.js.
+      \end{itemize}
+
+      \vspace{0.15cm}
+      \begin{block}{Decisões de projecto}
+        \footnotesize
+        Duas Edge Functions, uma por área. Um documento por análise.
+      \end{block}
+  \end{columns}
+\end{frame}

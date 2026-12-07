@@ -80,6 +80,41 @@ npm run pipeline -- 1                     # ou sem servidor, via CLI
 > [!TIP]
 > O middleware Node.js lê `HADOOP_SSH` do `.env`. Configura um alias em `~/.ssh/config` (com `ProxyJump`, se a VM estiver atrás de um jump host) e autentica por chave (`ssh-copy-id`), para não haver passwords no projecto. Sem `HADOOP_SSH`, os comandos Hadoop correm na própria máquina.
 
+### VM Hadoop local com Multipass
+
+O ficheiro [`infra/multipass/cloud-init.yaml`](infra/multipass/cloud-init.yaml) cria, a partir de uma imagem limpa do Ubuntu 24.04, uma VM igual à do servidor: JDK 11, utilizador `hadoop`, Hadoop 3.3.4 configurado como no Módulo 3, HDFS formatado e os serviços `hadoop` e `dsn-middleware` no systemd. Funciona em macOS (Intel e Apple Silicon), Linux e Windows.
+
+```bash
+brew install --cask multipass            # Windows/Linux: https://multipass.run/install
+./infra/multipass/launch.sh              # cria a VM (~10 min na 1.ª vez), copia o código e arranca tudo
+./infra/multipass/launch.sh status       # serviços, IP e /health do middleware
+```
+
+O script mostra o IP da VM (ex.: `192.168.64.5`). A partir daí, no portátil:
+
+```bash
+VM=$(multipass info dsn-hadoop --format json | jq -r '.info["dsn-hadoop"].ipv4[0]')
+curl http://$VM:3000/health
+curl -X POST http://$VM:3000/pipeline/4                   # corre o MapReduce sobre o catálogo 4
+curl https://epbdqlphblgdgylowozv.supabase.co/functions/v1/analysis/4/years/2004
+```
+
+Outros comandos: `launch.sh sync` (copia de novo `hadoop/` e `middleware/` depois de alterações), `launch.sh shell` (shell como `hadoop`, com `hdfs`, `jps`, `start-all.sh`…), `multipass stop dsn-hadoop` / `multipass start dsn-hadoop` e `launch.sh delete`. As interfaces web do HDFS e do YARN ficam em `http://$VM:9870` e `http://$VM:8088`.
+
+<details>
+<summary>Windows (PowerShell)</summary>
+
+```powershell
+multipass launch 24.04 --name dsn-hadoop --cpus 2 --memory 4G --disk 20G --cloud-init infra\multipass\cloud-init.yaml --timeout 1800
+multipass exec dsn-hadoop -- cloud-init status --wait
+tar -czf dsn-code.tgz --exclude node_modules hadoop middleware
+multipass transfer dsn-code.tgz dsn-hadoop:/tmp/dsn-code.tgz
+multipass exec dsn-hadoop -- sudo -u hadoop bash -c "mkdir -p ~/dsn && tar -xzf /tmp/dsn-code.tgz -C ~/dsn && chmod +x ~/dsn/hadoop/*.sh ~/dsn/hadoop/*.py ~/dsn/middleware/curl/*.sh"
+multipass exec dsn-hadoop -- sudo systemctl restart dsn-middleware
+multipass list                                             # IP da VM
+```
+</details>
+
 ## Referência da API
 
 Base: `https://epbdqlphblgdgylowozv.supabase.co/functions/v1`
@@ -176,6 +211,7 @@ O teste de integração cria um catálogo temporário, percorre todo o CRUD, exp
 | `hadoop/run_job.sh` | Envia o CSV para o HDFS e corre o job de Hadoop Streaming |
 | `middleware/curl` | Middleware mínimo: `seed.sh`, `crud.sh`, `pipeline.sh` |
 | `middleware/node` | Middleware extra: backend HTTP + CLI, execução local ou via SSH |
+| `infra/multipass` | `cloud-init.yaml` da VM Hadoop e `launch.sh` para a criar e gerir com o Multipass |
 | `tests/` | Testes unitários (Python, Node, Deno) e de integração |
 
 ## Autores

@@ -1,0 +1,187 @@
+#cloud-config
+# VM Hadoop do projeto DSN (single node), reproduzível com Multipass:
+#   multipass launch 24.04 --name dsn-hadoop --cpus 2 --memory 4G --disk 20G \
+#     --cloud-init infra/multipass/cloud-init.yaml
+# Segue os passos do Módulo 3 (JDK 11, utilizador hadoop, chaves SSH, Hadoop 3.3.4,
+# core/hdfs/mapred/yarn-site.xml, formatação do NameNode) e deixa o HDFS, o YARN e o
+# middleware Node.js como serviços systemd. O código do projeto é copiado pelo launch.sh.
+
+package_update: true
+packages:
+  - openjdk-11-jdk
+  - python3
+  - nodejs
+  - openssh-server
+  - curl
+  - jq
+
+users:
+  - default
+  - name: hadoop
+    gecos: Hadoop
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+
+write_files:
+  - path: /opt/dsn-setup/core-site.xml
+    content: |
+      <configuration>
+          <property>
+              <name>fs.defaultFS</name>
+              <value>hdfs://localhost:9000</value>
+          </property>
+      </configuration>
+  - path: /opt/dsn-setup/hdfs-site.xml
+    content: |
+      <configuration>
+          <property>
+              <name>dfs.replication</name>
+              <value>1</value>
+          </property>
+          <property>
+              <name>dfs.name.dir</name>
+              <value>file:///home/hadoop/hadoopdata/hdfs/namenode</value>
+          </property>
+          <property>
+              <name>dfs.data.dir</name>
+              <value>file:///home/hadoop/hadoopdata/hdfs/datanode</value>
+          </property>
+      </configuration>
+  - path: /opt/dsn-setup/mapred-site.xml
+    content: |
+      <configuration>
+          <property>
+              <name>mapreduce.framework.name</name>
+              <value>yarn</value>
+          </property>
+          <property>
+              <name>yarn.app.mapreduce.am.env</name>
+              <value>HADOOP_MAPRED_HOME=${HADOOP_HOME}</value>
+          </property>
+          <property>
+              <name>mapreduce.map.env</name>
+              <value>HADOOP_MAPRED_HOME=${HADOOP_HOME}</value>
+          </property>
+          <property>
+              <name>mapreduce.reduce.env</name>
+              <value>HADOOP_MAPRED_HOME=${HADOOP_HOME}</value>
+          </property>
+      </configuration>
+  - path: /opt/dsn-setup/yarn-site.xml
+    content: |
+      <configuration>
+          <property>
+              <name>yarn.nodemanager.aux-services</name>
+              <value>mapreduce_shuffle</value>
+          </property>
+      </configuration>
+
+  - path: /opt/dsn-setup/install-hadoop.sh
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # Corre como utilizador hadoop. Instala e configura o Hadoop 3.3.4 (Módulo 3, secção 3.2).
+      set -euo pipefail
+      cd "$HOME"
+      export JAVA_HOME=/usr/lib/jvm/java-11
+      export HADOOP_HOME=$HOME/hadoop
+
+      # 3.2.2 — chave SSH sem password para o próprio host (start-dfs.sh usa SSH)
+      mkdir -p ~/.ssh && chmod 700 ~/.ssh
+      [ -f ~/.ssh/id_rsa ] || ssh-keygen -t rsa -P '' -f ~/.ssh/id_rsa -q
+      cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys
+      chmod 600 ~/.ssh/authorized_keys
+      ssh-keyscan -H localhost 127.0.0.1 0.0.0.0 "$(hostname)" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # 3.2.3 — descarregar e extrair a framework (espelho da UBI, com o arquivo Apache como alternativa)
+      if [ ! -d "$HADOOP_HOME" ]; then
+        curl -fL --retry 3 -o hadoop-3.3.4.tar.gz \
+             https://www.di.ubi.pt/~tsimoes/resources/16227/software/hadoop-3.3.4.tar.gz \
+          || curl -fL --retry 3 -o hadoop-3.3.4.tar.gz \
+             https://archive.apache.org/dist/hadoop/common/hadoop-3.3.4/hadoop-3.3.4.tar.gz
+        tar xzf hadoop-3.3.4.tar.gz
+        mv hadoop-3.3.4 hadoop
+        rm -f hadoop-3.3.4.tar.gz
+      fi
+
+      cat >> ~/.bashrc <<'EOF'
+
+      # Hadoop (Módulo 3)
+      export JAVA_HOME=/usr/lib/jvm/java-11
+      export HADOOP_HOME=/home/hadoop/hadoop
+      export HADOOP_INSTALL=$HADOOP_HOME
+      export HADOOP_MAPRED_HOME=$HADOOP_HOME
+      export HADOOP_COMMON_HOME=$HADOOP_HOME
+      export HADOOP_HDFS_HOME=$HADOOP_HOME
+      export HADOOP_YARN_HOME=$HADOOP_HOME
+      export HADOOP_COMMON_LIB_NATIVE_DIR=$HADOOP_HOME/lib/native
+      export PATH=$PATH:$HADOOP_HOME/sbin:$HADOOP_HOME/bin
+      export HADOOP_OPTS="-Djava.library.path=$HADOOP_HOME/lib/native"
+      EOF
+
+      # 3.2.4 — configuração
+      echo "export JAVA_HOME=/usr/lib/jvm/java-11" >> "$HADOOP_HOME/etc/hadoop/hadoop-env.sh"
+      mkdir -p ~/hadoopdata/hdfs/{namenode,datanode}
+      cp /opt/dsn-setup/{core,hdfs,mapred,yarn}-site.xml "$HADOOP_HOME/etc/hadoop/"
+
+      # 3.2.5 — formatar o HDFS
+      [ -d ~/hadoopdata/hdfs/namenode/current ] || "$HADOOP_HOME/bin/hdfs" namenode -format -nonInteractive
+      mkdir -p ~/dsn
+
+  - path: /etc/systemd/system/hadoop.service
+    content: |
+      [Unit]
+      Description=Apache Hadoop (HDFS + YARN, single node)
+      After=network-online.target ssh.service
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      User=hadoop
+      Environment=JAVA_HOME=/usr/lib/jvm/java-11
+      Environment=HADOOP_HOME=/home/hadoop/hadoop
+      ExecStart=/home/hadoop/hadoop/sbin/start-dfs.sh
+      ExecStart=/home/hadoop/hadoop/sbin/start-yarn.sh
+      ExecStop=/home/hadoop/hadoop/sbin/stop-yarn.sh
+      ExecStop=/home/hadoop/hadoop/sbin/stop-dfs.sh
+      TimeoutStartSec=300
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/dsn-middleware.service
+    content: |
+      [Unit]
+      Description=DSN middleware Node.js (Supabase <-> Hadoop)
+      After=hadoop.service network-online.target
+      Wants=hadoop.service
+      ConditionPathExists=/home/hadoop/dsn/middleware/node/index.js
+
+      [Service]
+      Type=simple
+      User=hadoop
+      WorkingDirectory=/home/hadoop/dsn/middleware/node
+      Environment=PORT=3000
+      Environment=JAVA_HOME=/usr/lib/jvm/java-11
+      Environment=HADOOP_HOME=/home/hadoop/hadoop
+      ExecStart=/usr/bin/node index.js serve
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Caminho do Java independente da arquitetura (amd64 em PCs, arm64 em Macs Apple Silicon)
+  - ln -sfn "/usr/lib/jvm/java-11-openjdk-$(dpkg --print-architecture)" /usr/lib/jvm/java-11
+  - systemctl enable --now ssh
+  - sudo -iu hadoop /opt/dsn-setup/install-hadoop.sh
+  - systemctl daemon-reload
+  - systemctl enable --now hadoop.service
+  # O middleware só arranca depois de o launch.sh copiar o código (ConditionPathExists)
+  - systemctl enable dsn-middleware.service
+
+final_message: "VM DSN pronta em $UPTIME s — HDFS e YARN ativos; falta copiar o código (launch.sh)."

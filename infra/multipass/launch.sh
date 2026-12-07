@@ -33,7 +33,8 @@ configure_api() {
 sync_code() {
   echo "» A copiar hadoop/ e middleware/ para a VM…"
   local tmp tarball
-  tmp="$(mktemp -d)"
+  # Dentro do repositório: o Multipass instalado como snap (Linux) não lê o /tmp do host.
+  tmp="$(mktemp -d "$ROOT/.dsn-tmp.XXXXXX")"
   tarball="$tmp/dsn-code.tgz"
   COPYFILE_DISABLE=1 tar -C "$ROOT" --no-xattrs --exclude node_modules -czf "$tarball" hadoop middleware
   multipass transfer "$tarball" "$NAME:/tmp/dsn-code.tgz"

@@ -273,7 +273,7 @@ API=http://127.0.0.1:54321/functions/v1 ./tests/e2e/multipass_pipeline.sh   # co
 | `middleware/node` | Middleware extra: backend HTTP + CLI, execução local ou via SSH |
 | `infra/multipass` | `cloud-init.yaml` da VM Hadoop e `launch.sh` para a criar e gerir com o Multipass |
 | `tests/` | Testes unitários (Python, Node, Deno), de integração e ponta a ponta (`tests/e2e`) |
-| `Relatório/` | Relatório técnico em LaTeX (formato IEEE) |
+| `Relatório/` | Relatório técnico em LaTeX, formato IEEE (`Relatório.pdf`) |
 | `Apresentação/` | Slides da defesa em Beamer (`Slides.pdf`) |
 
 ## Autores
